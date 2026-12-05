@@ -198,6 +198,25 @@ Où ?" | jq -R -r -f "$DEVQ_ROOT/share/jq/claude.jq")
   [ "$(http_code "$r")" = 000 ]
 }
 
+@test "http_call : le jeton ne passe jamais dans les arguments de curl (visibles par ps), le fichier d'en-têtes est effacé" {
+  load_lib
+  export FAKE_FORGE=$BATS_TEST_TMPDIR/f TMPDIR=$BATS_TEST_TMPDIR/tmp; mkdir -p "$TMPDIR"
+  cat > "$BATS_TEST_TMPDIR/spy" <<'X'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$FAKE_FORGE.args"
+for a; do case $a in @*) [ -f "${a#@}" ] && stat -f %Lp "${a#@}" 2>/dev/null > "$FAKE_FORGE.mode" || stat -c %a "${a#@}" > "$FAKE_FORGE.mode" ;; esac; done
+exec "$(dirname "$0")/../fake-curl-real" "$@"
+X
+  mkdir -p "$FAKE_FORGE"; ln -s "$BATS_TEST_DIRNAME/fake-curl" "$BATS_TEST_TMPDIR/fake-curl-real"
+  mkdir -p "$BATS_TEST_TMPDIR/bin"; mv "$BATS_TEST_TMPDIR/spy" "$BATS_TEST_TMPDIR/bin/spy"; chmod +x "$BATS_TEST_TMPDIR/bin/spy"
+  export DEVQ_CURL=$BATS_TEST_TMPDIR/bin/spy
+  r=$(http_call GET https://gitlab.test/api/v4/user '' 'PRIVATE-TOKEN: glpat-secret-123456')
+  [ "$(http_code "$r")" = 200 ]                        # l'en-tête est bien arrivé (la forge exige le jeton)
+  ! grep -q 'glpat-secret' "$FAKE_FORGE.args"
+  [ "$(cat "$FAKE_FORGE.mode")" = 600 ]
+  [ -z "$(ls -A "$TMPDIR")" ]                          # rien ne traîne
+}
+
 @test "jetons : relevés dans la sortie des agents texte (Codex, Copilot), mis en forme" {
   printf 'Fait.\ntokens used\n12,345\n' > "$TMPD/raw.log"; : > "$TMPD/stderr.log"
   [ "$(text_tokens "$TMPD/raw.log" "$TMPD/stderr.log")" = $'tokens\t{"in":12345,"out":0,"cache":0}\t' ]

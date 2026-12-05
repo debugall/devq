@@ -1079,6 +1079,12 @@ Format versionné ; `devq` migre au démarrage (scripts `lib/migrate/NNN.sh`), s
   dans l'environnement de l'agent, jamais dans les journaux (filtrage `***` des motifs connus :
   `glpat-`, `ghp_`, `github_pat_`, valeur exacte des jetons chargés). Option : lecture depuis
   `pass`, `security` (trousseau macOS), `secret-tool`, ou une commande (`GITLAB_TOKEN_CMD="vault kv get …"`).
+  Vers curl, les en-têtes passent par un fichier temporaire en droits 600 (`-H @fichier`), jamais en
+  argument de ligne de commande (visible de tous par `ps`).
+- **Webhook entrant (`devq hook`) fermé par défaut** : un commentaire « /devq … » fait modifier et pousser
+  la branche, donc il faut à la fois le secret partagé (`DEVQ_HOOK_SECRET`, reçu dans `DEVQ_HOOK_TOKEN`,
+  comparé par empreintes), un auteur de la liste `DEVQ_HOOK_USERS`, et le dépôt de la charge
+  (`project.web_url` / `repository.html_url`) identique à celui de la session. Sinon : refus, code 2.
 - **Policy agent** (`devq.d/policy.conf`) : outils autorisés / interdits, URL autorisées, mode `safe`
   par défaut. Par défaut interdits : `git push`, `ssh`, `scp`, `nc`, `wget`, `curl` hors liste.
   `yolo` exige `AGENT_MODE=yolo` explicite et s'affiche en rouge dans la carte.

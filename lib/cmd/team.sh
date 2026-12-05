@@ -29,18 +29,24 @@ cmd_review_mr() {
 
 # devq hook < CHARGE_JSON — webhook entrant (GitLab « Note Hook », GitHub « issue_comment »), à brancher
 # derrière n'importe quel récepteur HTTP. Un commentaire « /devq <consigne> » sur la MR d'une session
-# devient un suivi de cette session. Secret partagé : DEVQ_HOOK_SECRET (en-tête X-Gitlab-Token ou
-# variable DEVQ_HOOK_TOKEN fournie par le récepteur).
+# devient un suivi de cette session : l'agent modifie et pousse la branche. Donc, tout est fermé par
+# défaut : secret partagé obligatoire (DEVQ_HOOK_SECRET, que le récepteur passe dans DEVQ_HOOK_TOKEN),
+# auteurs autorisés obligatoires (DEVQ_HOOK_USERS), et le dépôt de la charge doit être celui de la session.
 cmd_hook() {
-  local payload body branch repo_url sid p text f
+  local payload body branch repo_url sid p text f author want got
   payload=$(cat)
-  if [ -n "${DEVQ_HOOK_SECRET:-}" ] && [ "${DEVQ_HOOK_TOKEN:-}" != "$DEVQ_HOOK_SECRET" ]; then die "$(t err.hook_secret)" 2; fi
+  [ -n "${DEVQ_HOOK_SECRET:-}" ] || die "$(t err.hook_no_secret)" 2
+  # Empreintes comparées plutôt que les secrets : la durée de la comparaison ne dit rien du secret.
+  [ "$(printf '%s' "${DEVQ_HOOK_TOKEN:-}" | sha256)" = "$(printf '%s' "$DEVQ_HOOK_SECRET" | sha256)" ] || die "$(t err.hook_secret)" 2
+  [ -n "${DEVQ_HOOK_USERS:-}" ] || die "$(t err.hook_no_users)" 2
   jq -e . <<<"$payload" >/dev/null 2>&1 || die "$(t err.hook_payload)"
   body=$(jq -r '.object_attributes.note // .comment.body // ""' <<<"$payload")
   branch=$(jq -r '.merge_request.source_branch // .pull_request.head.ref // empty' <<<"$payload")
   [[ $body == /devq\ * ]] || { info "$(t msg.hook_ignored)"; return 0; }
   text=${body#/devq }
   [ -n "$branch" ] || die "$(t err.hook_payload)"
+  author=$(jq -r '.user.username // .comment.user.login // .sender.login // ""' <<<"$payload")
+  _hook_user_ok "$author" || die "$(t err.hook_user "${author:-?}")" 2
   # La session de codage la plus récente dont un projet travaille sur cette branche.
   sid='' p=''
   for f in "$DATA"/sessions/*/state.json; do
@@ -53,11 +59,34 @@ cmd_hook() {
   done
   [ -n "$sid" ] || die "$(t err.hook_no_session "$branch")"
   repo_url=$(jq -r '.project.web_url // .repository.html_url // ""' <<<"$payload")
+  # Même nom de branche dans un autre dépôt : pas cette session.
+  want=$(repo_field "$p" project 2>/dev/null || true)
+  [ -n "$want" ] || want=$(_url_project "$(repo_field "$p" url 2>/dev/null || true)")
+  got=$(_url_project "$repo_url")
+  [ -n "$got" ] && [ "$got" = "$want" ] || die "$(t err.hook_repo "${repo_url:-?}" "$sid")" 2
   events_add "$sid" followup "$(t ev.hook "${repo_url:-?}")"
   work_enqueue "$sid" follow "$text" "$p" auto >/dev/null || return 1
   state_set "$sid" '.status = (if .status == "running" then . else "queued" end)'
   daemon_ensure
   ok "$(t msg.hook_queued "$sid" "$p")"
+}
+
+# _hook_user_ok AUTEUR — vrai si AUTEUR est dans DEVQ_HOOK_USERS (liste séparée par des virgules ou des espaces).
+_hook_user_ok() {
+  local u
+  [ -n "$1" ] || return 1
+  for u in ${DEVQ_HOOK_USERS//,/ }; do [ "$u" != "$1" ] || return 0; done
+  return 1
+}
+
+# _url_project URL — le chemin du projet sur la forge, en minuscules : « grp/app » pour
+# https://gitlab.test/grp/app, git@gitlab.test:grp/app.git ou ssh://git@host/grp/app.git.
+_url_project() {
+  local u=${1%/}
+  [ -n "$u" ] || return 0
+  u=${u%.git}; u=${u#*://}; u=${u#*@}
+  if [[ $u == *:* && $u != */*:* ]]; then u=${u#*:}; else u=${u#*/}; fi
+  printf '%s' "$u" | tr '[:upper:]' '[:lower:]'
 }
 
 # devq share push|pull|ls — état partagé par un dépôt git (DEVQ_SHARE_REMOTE), une branche par personne.

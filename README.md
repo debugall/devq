@@ -7,7 +7,7 @@ des dépôts. devq prépare la branche, fait travailler l'agent en arrière-plan
 ouvre la merge request. Tu suis tout en direct, et devq ne te dérange que quand une décision t'appartient.
 
 100 % bash, sans serveur ni base de données : l'état tient dans des fichiers, les réglages dans un `.env`.
-Fonctionne avec **Claude Code**, **Copilot CLI**, **Codex** et **Gemini** · interface en français ou en anglais · licence MIT.
+Fonctionne avec **Claude Code**, **Copilot CLI**, **Codex** et **Gemini** · interface en français ou en anglais · licence [MIT](LICENSE).
 
 > *English: a background work queue for AI coding agents, in pure bash. Run `DEVQ_LANG=en devq help`.*
 
@@ -143,6 +143,8 @@ que lit la convergence. `config prompt` vérifie tout cela après l'édition.
   dans les journaux ; le `.env` est lu ligne à ligne, jamais exécuté.
 - Une exploration est en **lecture seule** : les outils d'écriture sont refusés à l'agent.
 - Les dépôts sont clonés dans `.devq/clones/` : tes dossiers ne sont touchés que si tu les donnes (`-d`).
+- Le webhook « `/devq …` » est fermé par défaut : il exige le secret partagé (`DEVQ_HOOK_SECRET`), un
+  auteur autorisé (`DEVQ_HOOK_USERS`) et un commentaire venant du dépôt de la session.
 - Contre l'emballement (réglable dans le `.env`) : délai par appel d'agent (`AGENT_CALL_TIMEOUT_MIN`,
   20 min) et par job (`AGENT_TIMEOUT_MIN`, 60 min), tours max pour Claude (`AGENT_MAX_TURNS`), appels
   par heure (`AGENT_MAX_CALLS_PER_HOUR`), et disjoncteur (`AGENT_BREAKER`) : la convergence s'arrête
@@ -168,3 +170,7 @@ un fichier `lib/agents/<nom>.sh` qui implémente `<nom>_run`. Toutes les chaîne
 <sub>Anciennement **ai52** : au premier lancement de `devq` dans un ancien espace, tout est converti
 automatiquement (`.ai52/` → `.devq/`, `ai52.d/` → `devq.d/`, réglages `AI52_*` → `DEVQ_*`). Arrête
 d'abord l'ancien démon (`ai52 daemon stop`).</sub>
+
+## Licence
+
+[MIT](LICENSE) © 2026 amady

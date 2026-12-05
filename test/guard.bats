@@ -71,8 +71,9 @@ teardown() { teardown_ws; }
   run env COLUMNS=150 "$DEVQ"
   [[ $output == *"⚡ "* ]]
   # Un suivi automatique (webhook) est refusé…
-  payload='{"object_kind":"note","object_attributes":{"note":"/devq encore"},"merge_request":{"source_branch":"ai/s-0001"}}'
-  run "$DEVQ" hook <<<"$payload"
+  envset DEVQ_HOOK_SECRET s; envset DEVQ_HOOK_USERS alice
+  payload='{"object_kind":"note","user":{"username":"alice"},"object_attributes":{"note":"/devq encore"},"merge_request":{"source_branch":"ai/s-0001"},"project":{"web_url":"https://gitlab.test/grp/app"}}'
+  run env DEVQ_HOOK_TOKEN=s "$DEVQ" hook <<<"$payload"
   [ "$status" -ne 0 ]; [[ $output == *"disjoncteur ouvert"* ]]
   # … une relance à la main referme le disjoncteur ; un succès remet le compte à zéro.
   unset FAKE_MODE; "$DEVQ" daemon stop >/dev/null    # le démon garde l'environnement qui l'a lancé

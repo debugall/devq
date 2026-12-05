@@ -27,7 +27,9 @@ teardown() { teardown_ws; }
 
 @test "hook : « /devq … » en commentaire de MR devient un suivi de la session" {
   "$DEVQ" new code -r app -p "Base" --wait >/dev/null
-  payload='{"object_kind":"note","object_attributes":{"note":"/devq renomme la variable"},"merge_request":{"source_branch":"ai/s-0001"},"project":{"web_url":"https://gitlab.test/grp/app"}}'
+  envset DEVQ_HOOK_SECRET s3cret-hook; envset DEVQ_HOOK_USERS "alice, bob"
+  export DEVQ_HOOK_TOKEN=s3cret-hook
+  payload='{"object_kind":"note","user":{"username":"alice"},"object_attributes":{"note":"/devq renomme la variable"},"merge_request":{"source_branch":"ai/s-0001"},"project":{"web_url":"https://gitlab.test/grp/app"}}'
   # Une review-mr sur la même branche ne doit pas capter le suivi.
   # (la branche ai/s-0001 est extraite par S-0001 : la review travaille sur une copie détachée)
   run "$DEVQ" review-mr app 1 --wait
@@ -38,23 +40,45 @@ teardown() { teardown_ws; }
   [[ $output == *"S-0001"* ]]
   for _ in $(seq 100); do [ "$(grep -c '^follow' agent.log)" = 1 ] && [ "$(state S-0001 .status)" = done ] && break; sleep 0.1; done
   grep -q "renomme la variable" .devq/sessions/S-0001/passes/002-follow-app/prompt.md
-  run "$DEVQ" hook <<<'{"object_attributes":{"note":"bravo"},"merge_request":{"source_branch":"ai/s-0001"}}'
+  run "$DEVQ" hook <<<'{"user":{"username":"alice"},"object_attributes":{"note":"bravo"},"merge_request":{"source_branch":"ai/s-0001"}}'
   [ "$status" -eq 0 ]; [[ $output == *"ignoré"* ]]
-  run "$DEVQ" hook <<<'{"object_attributes":{"note":"/devq x"},"merge_request":{"source_branch":"inconnue"}}'
+  run "$DEVQ" hook <<<'{"user":{"username":"alice"},"object_attributes":{"note":"/devq x"},"merge_request":{"source_branch":"inconnue"}}'
   [ "$status" -ne 0 ]
   run "$DEVQ" hook <<<'pas du json'
   [ "$status" -ne 0 ]
-  sed -i.bak 's/^DEVQ_HOOK_SECRET=.*/DEVQ_HOOK_SECRET=s3cret-hook/' .env && rm .env.bak
-  run "$DEVQ" hook <<<"$payload"
+}
+
+@test "hook : fermé par défaut — sans secret, mauvais secret, sans liste d'auteurs, auteur inconnu, autre dépôt : refusé" {
+  "$DEVQ" new code -r app -p "Base" --wait >/dev/null
+  ok='{"user":{"username":"alice"},"object_attributes":{"note":"/devq pousse ça"},"merge_request":{"source_branch":"ai/s-0001"},"project":{"web_url":"https://gitlab.test/grp/app"}}'
+  run "$DEVQ" hook <<<"$ok"
+  [ "$status" -eq 2 ]; [[ $output == *"règle DEVQ_HOOK_SECRET"* ]]
+  envset DEVQ_HOOK_SECRET s3cret-hook
+  run env DEVQ_HOOK_TOKEN=mauvais "$DEVQ" hook <<<"$ok"
   [ "$status" -eq 2 ]
-  DEVQ_HOOK_TOKEN=s3cret-hook run "$DEVQ" hook <<<"$payload"
+  run "$DEVQ" hook <<<"$ok"                             # pas de jeton du tout
+  [ "$status" -eq 2 ]
+  export DEVQ_HOOK_TOKEN=s3cret-hook
+  run "$DEVQ" hook <<<"$ok"
+  [ "$status" -eq 2 ]; [[ $output == *"règle DEVQ_HOOK_USERS"* ]]
+  envset DEVQ_HOOK_USERS bob
+  run "$DEVQ" hook <<<"$ok"
+  [ "$status" -eq 2 ]; [[ $output == *"alice n’est pas dans DEVQ_HOOK_USERS"* ]]
+  envset DEVQ_HOOK_USERS bob,alice
+  run "$DEVQ" hook <<<"${ok/grp\/app/pirate\/app}"
+  [ "$status" -eq 2 ]; [[ $output == *"pas le dépôt de S-0001"* ]]
+  run "$DEVQ" hook <<<"${ok/\"project\"/\"autre\"}"        # sans dépôt dans la charge
+  [ "$status" -eq 2 ]
+  [ "$(grep -c '^follow' agent.log)" = 0 ]             # aucun suivi n'est parti
+  run "$DEVQ" hook <<<"$ok"
   [ "$status" -eq 0 ]
 }
 
 @test "hook : format GitHub (issue_comment)" {
   mk_remote gh github acme/gh
   "$DEVQ" new code -r gh -p "Base" --wait >/dev/null
-  run "$DEVQ" hook <<<'{"comment":{"body":"/devq ajoute un log"},"pull_request":{"head":{"ref":"ai/s-0001"}},"repository":{"html_url":"https://github.com/acme/gh"}}'
+  envset DEVQ_HOOK_SECRET s3cret-hook; envset DEVQ_HOOK_USERS octocat
+  run env DEVQ_HOOK_TOKEN=s3cret-hook "$DEVQ" hook <<<'{"comment":{"body":"/devq ajoute un log","user":{"login":"octocat"}},"pull_request":{"head":{"ref":"ai/s-0001"}},"repository":{"html_url":"https://github.com/acme/gh"}}'
   [ "$status" -eq 0 ]
 }
 

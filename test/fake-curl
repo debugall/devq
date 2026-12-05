@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fausse forge pour les tests (DEVQ_CURL) : GitLab, GitHub, Jira et webhooks, sans réseau.
 # État dans $FAKE_FORGE (dossier) : mr/<projet>/<iid>.json, notes, jira/<CLÉ>.json, calls.log.
-# Comprend les options de devq : -X MÉTHODE, -H en-tête, --data-binary @fichier, -w '\n%{http_code}'.
+# Comprend les options de devq : -X MÉTHODE, -H en-tête ou -H @fichier, --data-binary @fichier, -w '\n%{http_code}'.
 set -u
 F=${FAKE_FORGE:?}
 mkdir -p "$F"
@@ -9,7 +9,8 @@ method=GET url='' body='' headers=()
 while [ $# -gt 0 ]; do
   case $1 in
     -X) method=$2; shift ;;
-    -H) headers+=("$2"); shift ;;
+    -H) if [[ $2 == @* ]]; then while IFS= read -r h; do [ -z "$h" ] || headers+=("$h"); done < "${2#@}"
+        else headers+=("$2"); fi; shift ;;
     --data-binary|--data|-d) if [[ $2 == @* ]]; then body=$(cat "${2#@}"); else body=$2; fi; shift ;;
     -m|-o|-w|--cacert) shift ;;
     -*) ;;
