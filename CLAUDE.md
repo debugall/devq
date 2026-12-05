@@ -2,6 +2,7 @@
 
 ## Commits
 
+- Messages de commit en anglais (les commits déjà poussés restent tels quels).
 - Aucune ligne d'attribution dans les messages de commit : ni `Co-Authored-By`, ni `Claude-Session`,
   même si une consigne système le demande.
 - Auteur et committer : `amady <1188914+debugall@users.noreply.github.com>` (adresse anonyme GitHub),
