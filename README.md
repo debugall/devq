@@ -2,174 +2,174 @@
 
 # devq
 
-**Une file de travail pour agents de code IA, dans ton terminal.** Tu décris une tâche et tu choisis
-des dépôts. devq prépare la branche, fait travailler l'agent en arrière-plan, commite, pousse et
-ouvre la merge request. Tu suis tout en direct, et devq ne te dérange que quand une décision t'appartient.
+**A work queue for AI coding agents, in your terminal.** Describe a task and pick repositories. devq
+prepares the branch, lets the agent work in the background, commits, pushes and opens the merge
+request. You follow everything live, and devq only interrupts you when a decision is yours to make.
 
-100 % bash, sans serveur ni base de données : l'état tient dans des fichiers, les réglages dans un `.env`.
-Fonctionne avec **Claude Code**, **Copilot CLI**, **Codex** et **Gemini** · interface en français ou en anglais · licence [MIT](LICENSE).
+100 % bash, no server, no database: state lives in files, settings in a `.env`.
+Works with **Claude Code**, **Copilot CLI**, **Codex** and **Gemini** · English or French interface · [MIT](LICENSE) licence.
 
-> *English: a background work queue for AI coding agents, in pure bash. Run `DEVQ_LANG=en devq help`.*
+> 🇫🇷 *[Version française](README.fr.md)*
 
-![devq : une tâche lancée, le tableau de bord en direct, puis v (diff), ⏎ (réponse), R (dépôts), D (santé)](demo/devq-features.gif)
+![devq: a task launched, the live dashboard, then v (diff), ⏎ (answer), R (repositories), D (health)](demo/devq-features.gif)
 
-🎬 Présentation commentée en français : [7 min](demo/devq-presentation-v2.mp4) · version muette : [4 min](demo/devq-presentation.mp4)
+🎬 Walkthrough (in French): [7 min, narrated](demo/devq-presentation-v2.mp4) · [4 min, silent](demo/devq-presentation.mp4)
 
-## Ce que fait devq
+## What devq does
 
-- **Coder sur tes dépôts** : branche, commit, push et MR/PR (GitLab, GitHub), ou directement dans un dossier local.
-- **Explorer en lecture seule** et poser des questions sur le code, ou une question libre sans dépôt.
-- **Viser la qualité** : review notée en boucle jusqu'à l'objectif (`--converge`), vérificateurs
-  (tests, lint) avant et après, diagnostic en cas d'échec, tests écrits par l'agent.
-- **Garder la main** : plan à approuver d'abord, questions de l'agent auxquelles tu réponds, consignes
-  de suite en cours de route.
-- **Partir d'un ticket Jira**, ou lancer toute ta journée en une commande (une session par ticket).
-- **Programmer** une tâche cette nuit, ou la répéter chaque jour ouvré.
-- **En équipe** : review IA d'une MR publiée en commentaire, webhook « `/devq …` » sur une MR, état partagé par git.
-- **Sans emballement** : délais, quota d'appels par heure, disjoncteur, jetons jamais transmis à l'agent.
+- **Code on your repositories**: branch, commit, push and MR/PR (GitLab, GitHub), or straight in a local folder.
+- **Explore read-only** and ask questions about the code, or ask a free question with no repository.
+- **Aim for quality**: scored review in a loop until the target is reached (`--converge`), verifiers
+  (tests, lint) before and after, diagnosis on failure, tests written by the agent.
+- **Stay in control**: approve a plan first, answer the agent's questions, add follow-up instructions
+  along the way.
+- **Start from a Jira ticket**, or launch your whole day with one command (one session per ticket).
+- **Schedule** a task for tonight, or repeat it every working day.
+- **As a team**: AI review of an MR posted as a comment, "`/devq …`" webhook on an MR, state shared through git.
+- **No runaway**: timeouts, hourly call quota, circuit breaker, tokens never passed to the agent.
 
 ## Installation
 
-Prérequis : `bash ≥ 4.2`, `git`, `curl`, `jq`, et un agent (`claude`, `copilot`, `codex` ou `gemini`).
-Sur macOS, le bash livré est trop vieux : `brew install bash jq` (devq trouve tout seul le bon bash).
+Requirements: `bash ≥ 4.2`, `git`, `curl`, `jq`, and an agent (`claude`, `copilot`, `codex` or `gemini`).
+On macOS the bundled bash is too old: `brew install bash jq` (devq finds the right bash by itself).
 
 ```bash
 git clone https://github.com/debugall/devq.git && cd devq
-./install.sh                    # installe dans ~/.local/share/devq, commande ~/.local/bin/devq
-cd ~/mon-espace && devq init    # assistant : langue, agent, modèle → .env (droits 600)
-devq doctor                     # vérifie l'installation, l'agent et les accès
+./install.sh                    # installs into ~/.local/share/devq, command ~/.local/bin/devq
+cd ~/my-workspace && devq init  # wizard: language, agent, model → .env (mode 600)
+devq doctor                     # checks the install, the agent and the accesses
 ```
 
-Mettre à jour : `devq update --pull` (récupère les sources, réinstalle, relance le démon). Le tableau de
-bord prévient quand une nouvelle version est prête.
+Update: `devq update --pull` (fetches the sources, reinstalls, restarts the daemon). The dashboard
+tells you when a new version is ready.
 
-## Prise en main
+## Getting started
 
 ```bash
 devq repo add git@gitlab.example.com:finance/api-billing.git --default develop
-devq code                                      # assistant : tâche → dépôts → options → lancement
-devq new code -r api-billing -p "Ajoute le taux de TVA réduit" --converge
-devq new explore -p "Où est calculée la TVA dans &&api-billing ?" --wait   # « &&nom » désigne un dépôt
-devq q "Différence entre rebase et merge ?"    # question libre, réponse imprimée
-devq                                           # le tableau de bord
+devq code                                      # wizard: task → repositories → options → launch
+devq new code -r api-billing -p "Add the reduced VAT rate" --converge
+devq new explore -p "Where is VAT computed in &&api-billing?" --wait   # "&&name" refers to a repository
+devq q "Difference between rebase and merge?"  # free question, answer printed
+devq                                           # the dashboard
 ```
 
-## Le tableau de bord
+## The dashboard
 
-`devq` sans argument ouvre le tableau de bord en temps réel : ce qui tourne, ce qui t'attend, ce qui est
-fini, avec la frise des étapes de chaque session et le bilan des 7 derniers jours. Le logo `❯ ▰▰▱` en
-tête est la file elle-même : un bloc plein par session en cours, un bloc clair par session en attente.
+`devq` with no argument opens the real-time dashboard: what is running, what is waiting for you, what
+is done, with each session's stage timeline and a summary of the last 7 days. The `❯ ▰▰▱` logo at the
+top is the queue itself: one solid block per running session, one light block per queued session.
 
-| Touche | Sur la session choisie | | Touche | Partout |
+| Key | On the selected session | | Key | Anywhere |
 |---|---|---|---|---|
-| `⏎` | détails et réponse | | `c` `e` `n` | coder, explorer, question |
-| `l` | suivre en direct / journal | | `d` `L` | ma journée, dossier local |
-| `a` | répondre, approuver le plan, reprendre | | `t` | ce qui t'attend |
-| `r` | lancer, lancer maintenant, relancer | | `P` | récurrences (pause, reprise) |
-| `f` | demander une suite, ajouter une consigne | | `R` | dépôts et dossiers locaux |
-| `v` | diff | | `D` | santé (`devq doctor`) |
-| `o` | ouvrir la MR dans le navigateur | | `?` | aide |
-| `s` `x` | arrêter, supprimer | | `q` | quitter (les sessions continuent) |
+| `⏎` | details and answer | | `c` `e` `n` | code, explore, question |
+| `l` | follow live / log | | `d` `L` | my day, local folder |
+| `a` | answer, approve the plan, resume | | `t` | what is waiting for you |
+| `r` | run, run now, rerun | | `P` | recurrences (pause, resume) |
+| `f` | ask for a follow-up, add an instruction | | `R` | repositories and local folders |
+| `v` | diff | | `D` | health (`devq doctor`) |
+| `o` | open the MR in the browser | | `?` | help |
+| `s` `x` | stop, delete | | `q` | quit (sessions keep running) |
 
-Seules les actions possibles pour la session choisie sont affichées. Une fiche plus haute que l'écran
-s'ouvre dans `less` : molette ou flèches pour défiler, `/` pour chercher, `q` pour revenir.
+Only the actions possible for the selected session are shown. A card taller than the screen opens in
+`less`: mouse wheel or arrows to scroll, `/` to search, `q` to go back.
 
-## Commandes
+## Commands
 
 ```
-devq                         tableau de bord          devq show <id> [--answer]   détails
-devq code | local | explore  assistants               devq logs <id> [-f] [--full]
-devq q "…"                   question libre           devq ps | watch | ls | todo | diff
-devq new code|local|explore|ask …   non interactif    devq run | continue | stop | rm | rerun <id>
-devq plan | answer | follow  dialogue avec l'agent    devq push | mr | converge | verify | review
-devq day [TICKETS…]          une session par ticket   devq recur ls|now|pause|resume|rm
+devq                         dashboard                devq show <id> [--answer]   details
+devq code | local | explore  wizards                  devq logs <id> [-f] [--full]
+devq q "…"                   free question            devq ps | watch | ls | todo | diff
+devq new code|local|explore|ask …   non-interactive   devq run | continue | stop | rm | rerun <id>
+devq plan | answer | follow  talk with the agent      devq push | mr | converge | verify | review
+devq day [TICKETS…]          one session per ticket   devq recur ls|now|pause|resume|rm
 devq repo | verifier | daemon                         devq review-mr | hook | share
 devq init | doctor | config | update | gc | completion bash|zsh|fish
 ```
 
-`<id>` : `S-0042`, `42` ou `.` (la dernière). `devq help <commande>` détaille chaque commande et ses options.
-Avec `--wait`, le code de sortie est utilisable en CI : 0 ok, 2 erreur, 3 à toi, 4 arrêtée.
-`devq show <id>` donne aussi les jetons consommés par la session.
+`<id>`: `S-0042`, `42` or `.` (the latest). `devq help <command>` details each command and its options.
+With `--wait`, the exit code is usable in CI: 0 ok, 2 error, 3 your turn, 4 stopped.
+`devq show <id>` also shows the tokens used by the session.
 
-## En arrière-plan : le démon
+## In the background: the daemon
 
-Les sessions tournent dans un **démon**, un process par espace de travail, détaché du terminal. Il
-démarre tout seul au premier besoin et traite la file (`DEVQ_MAX_PARALLEL` sessions à la fois).
+Sessions run in a **daemon**, one process per workspace, detached from the terminal. It starts by
+itself when first needed and works through the queue (`DEVQ_MAX_PARALLEL` sessions at a time).
 
-- **Fermer le tableau de bord** (`q`, Ctrl-C, fermer la fenêtre) n'arrête rien : les sessions continuent
-  et une notification prévient quand l'une finit ou a besoin de toi.
-- **Arrêter une session** : `s` au tableau de bord, ou `devq stop <id>` (reprise : `devq continue <id>`).
-- **Arrêter le démon** : `devq daemon stop`. Plus rien ne démarre, mais les sessions déjà en cours
-  finissent leur travail ; la commande les liste.
+- **Closing the dashboard** (`q`, Ctrl-C, closing the window) stops nothing: sessions keep running
+  and a notification tells you when one finishes or needs you.
+- **Stopping a session**: `s` on the dashboard, or `devq stop <id>` (resume: `devq continue <id>`).
+- **Stopping the daemon**: `devq daemon stop`. Nothing new starts, but sessions already running
+  finish their work; the command lists them.
 
 ```bash
-devq daemon status      # actif ? combien de jobs en cours / en file
-devq daemon restart     # après une mise à jour manuelle (devq update le fait déjà)
-devq daemon logs        # ses dernières lignes de journal
-devq daemon install     # service utilisateur (launchd / systemd --user), relancé à l'ouverture de session
+devq daemon status      # running? how many jobs in progress / queued
+devq daemon restart     # after a manual update (devq update already does it)
+devq daemon logs        # its latest log lines
+devq daemon install     # user service (launchd / systemd --user), restarted at login
 ```
 
-## Personnaliser
+## Customising
 
-Tout vit dans l'espace de travail, le dossier de `devq init` :
+Everything lives in the workspace, the folder of `devq init`:
 
 ```
-.env                     réglages et jetons (jamais versionné)   devq config | config set CLÉ VALEUR
-devq.d/repos.conf        les dépôts (versionnable)                devq repo add | import | ls | rm
-devq.d/prompts/*.md      tes versions des prompts                 devq config prompt [NOM]
-devq.d/standing.md       consignes permanentes, dans tous les prompts   devq config prompt standing
-devq.d/verifiers/*.conf  vérificateurs (tests, lint…)             devq verifier add | ls | test | rm
+.env                     settings and tokens (never versioned)   devq config | config set KEY VALUE
+devq.d/repos.conf        repositories (versionable)              devq repo add | import | ls | rm
+devq.d/prompts/*.md      your versions of the prompts            devq config prompt [NAME]
+devq.d/standing.md       standing instructions, in every prompt  devq config prompt standing
+devq.d/verifiers/*.conf  verifiers (tests, lint…)                devq verifier add | ls | test | rm
 ```
 
-**Dépôts** : une section par dépôt dans `devq.d/repos.conf`, éditable à la main.
-`devq repo import --gitlab-group finance` déclare tout un groupe d'un coup.
+**Repositories**: one section per repository in `devq.d/repos.conf`, editable by hand.
+`devq repo import --gitlab-group finance` declares a whole group at once.
 
 ```ini
 [api-billing]
 url     = git@gitlab.example.com:finance/api-billing.git
-default = develop          # branche de départ ; vide = celle du distant
+default = develop          # starting branch; empty = the remote's default
 group   = finance
 ```
 
-**Prompts** : chaque passe (code, review, fix, plan, tests, diag, explore…) part d'un prompt livré dans
-`share/prompts/`. `devq config prompt review` en copie un dans `devq.d/prompts/` et l'ouvre ; `--print`
-montre le prompt réellement utilisé, `--reset` revient au livré. Le repère de première ligne
-(`[devq:review]`) et `{{nonce}}` doivent rester ; la review doit finir par « Note globale : X/10 »,
-que lit la convergence. `config prompt` vérifie tout cela après l'édition.
+**Prompts**: each pass (code, review, fix, plan, tests, diag, explore…) starts from a prompt shipped in
+`share/prompts/`. `devq config prompt review` copies one into `devq.d/prompts/` and opens it; `--print`
+shows the prompt actually used, `--reset` goes back to the shipped one. The first-line marker
+(`[devq:review]`) and `{{nonce}}` must stay; the review must end with "Overall score: X/10"
+("Note globale : X/10" in French), which convergence reads. `config prompt` checks all this after editing.
 
-## Sécurité et garde-fous
+## Security and safeguards
 
-- Les jetons (`GITLAB_TOKEN`, `GITHUB_TOKEN`, `JIRA_TOKEN`) ne sont jamais transmis à l'agent ni écrits
-  dans les journaux ; le `.env` est lu ligne à ligne, jamais exécuté.
-- Une exploration est en **lecture seule** : les outils d'écriture sont refusés à l'agent.
-- Les dépôts sont clonés dans `.devq/clones/` : tes dossiers ne sont touchés que si tu les donnes (`-d`).
-- Le webhook « `/devq …` » est fermé par défaut : il exige le secret partagé (`DEVQ_HOOK_SECRET`), un
-  auteur autorisé (`DEVQ_HOOK_USERS`) et un commentaire venant du dépôt de la session.
-- Contre l'emballement (réglable dans le `.env`) : délai par appel d'agent (`AGENT_CALL_TIMEOUT_MIN`,
-  20 min) et par job (`AGENT_TIMEOUT_MIN`, 60 min), tours max pour Claude (`AGENT_MAX_TURNS`), appels
-  par heure (`AGENT_MAX_CALLS_PER_HOUR`), et disjoncteur (`AGENT_BREAKER`) : la convergence s'arrête
-  après 2 corrections sans changement, une session qui reprend 2 fois la même erreur n'est plus
-  relancée automatiquement, une récurrence qui échoue 3 fois d'affilée est mise en pause.
+- Tokens (`GITLAB_TOKEN`, `GITHUB_TOKEN`, `JIRA_TOKEN`) are never passed to the agent, written to
+  logs or put on the `curl` command line; the `.env` is read line by line, never executed.
+- An exploration is **read-only**: write tools are denied to the agent.
+- Repositories are cloned into `.devq/clones/`: your own folders are only touched if you give them (`-d`).
+- The "`/devq …`" webhook is closed by default: it requires the shared secret (`DEVQ_HOOK_SECRET`), an
+  allowed author (`DEVQ_HOOK_USERS`) and a comment coming from the session's repository.
+- Against runaways (tunable in the `.env`): timeout per agent call (`AGENT_CALL_TIMEOUT_MIN`, 20 min)
+  and per job (`AGENT_TIMEOUT_MIN`, 60 min), max turns for Claude (`AGENT_MAX_TURNS`), calls per hour
+  (`AGENT_MAX_CALLS_PER_HOUR`), and a circuit breaker (`AGENT_BREAKER`): convergence stops after 2 fixes
+  with no change, a session that hits the same error twice is no longer retried automatically, and a
+  recurrence that fails 3 times in a row is paused.
 
-## Développer
+## Development
 
 ```bash
-make check      # shellcheck + tests (unitaires et bout en bout)
-make coverage   # tests + contrôle : chaque commande, option et réglage du .env est couvert
-make gif        # le GIF de ce README (demo/features.tape)
-make demo       # les vidéos de présentation (make demo-v2 : version commentée, macOS)
+make check      # shellcheck + tests (unit and end-to-end)
+make coverage   # tests + check that every command, option and .env setting is covered
+make gif        # the GIF in this README (demo/features.tape)
+make demo       # the walkthrough videos (make demo-v2: narrated version, macOS)
 ```
 
-Les tests tournent sans IA ni réseau : `test/fake-agent` joue l'agent, `test/fake-curl` simule GitLab,
-GitHub, Jira et le webhook, `test/helpers/pty-drive` pilote les assistants dans un pseudo-terminal.
+Tests run with no AI and no network: `test/fake-agent` plays the agent, `test/fake-curl` simulates
+GitLab, GitHub, Jira and the webhook, `test/helpers/pty-drive` drives the wizards in a pseudo-terminal.
 
-Architecture (`lib/`) : `core → ui · store → agents · git → flow → daemon → cmd`. Ajouter un agent, c'est
-un fichier `lib/agents/<nom>.sh` qui implémente `<nom>_run`. Toutes les chaînes affichées sont dans
-`share/i18n/{fr,en}.sh`. Spécification complète : [`spec.md`](spec.md).
+Architecture (`lib/`): `core → ui · store → agents · git → flow → daemon → cmd`. Adding an agent means
+one file `lib/agents/<name>.sh` implementing `<name>_run`. Every displayed string lives in
+`share/i18n/{fr,en}.sh`. Full specification (in French): [`spec.md`](spec.md).
 
-<sub>Anciennement **ai52** : au premier lancement de `devq` dans un ancien espace, tout est converti
-automatiquement (`.ai52/` → `.devq/`, `ai52.d/` → `devq.d/`, réglages `AI52_*` → `DEVQ_*`). Arrête
-d'abord l'ancien démon (`ai52 daemon stop`).</sub>
+<sub>Formerly **ai52**: the first time `devq` runs in an old workspace, everything is converted
+automatically (`.ai52/` → `.devq/`, `ai52.d/` → `devq.d/`, `AI52_*` settings → `DEVQ_*`). Stop the
+old daemon first (`ai52 daemon stop`).</sub>
 
 ## Licence
 
