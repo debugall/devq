@@ -1,0 +1,11 @@
+# Filtres jq entre apostrophes : voulu.
+disable=SC2016
+# ls sur des noms produits par devq (S-0001, J-0001) : sans espaces.
+disable=SC2012
+# Les couches sont chargées dynamiquement par lib/load.sh.
+disable=SC1091
+external-sources=true
+# Variables globales définies dans un fichier, utilisées dans un autre (UI, config) : shellcheck
+# analyse fichier par fichier et ne les voit pas.
+disable=SC2034
+disable=SC2153

@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Fausse forge pour les tests (DEVQ_CURL) : GitLab, GitHub, Jira et webhooks, sans réseau.
+# État dans $FAKE_FORGE (dossier) : mr/<projet>/<iid>.json, notes, jira/<CLÉ>.json, calls.log.
+# Comprend les options de devq : -X MÉTHODE, -H en-tête, --data-binary @fichier, -w '\n%{http_code}'.
+set -u
+F=${FAKE_FORGE:?}
+mkdir -p "$F"
+method=GET url='' body='' headers=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    -X) method=$2; shift ;;
+    -H) headers+=("$2"); shift ;;
+    --data-binary|--data|-d) if [[ $2 == @* ]]; then body=$(cat "${2#@}"); else body=$2; fi; shift ;;
+    -m|-o|-w|--cacert) shift ;;
+    -*) ;;
+    *) url=$1 ;;
+  esac
+  shift
+done
+printf '%s %s %s\n' "$method" "$url" "$(printf '%s|' "${headers[@]}")" >> "$F/calls.log"
+[ -z "$body" ] || printf '%s\n' "$body" >> "$F/bodies.log"
+
+reply() { printf '%s\n%s' "$1" "$2"; exit 0; }   # CORPS CODE
+[ ! -f "$F/down" ] || { printf '\n000'; exit 7; }
+
+path=${url#*://}; path=/${path#*/}
+query=''; [[ $path != *'?'* ]] || { query=${path#*\?}; path=${path%%\?*}; }
+q() { local k=$1 kv; for kv in ${query//&/ }; do [ "${kv%%=*}" != "$k" ] || { printf '%s' "${kv#*=}" | sed 's/%2F/\//g; s/%3A/:/g'; return; }; done; }
+dec() { printf '%s' "$1" | sed 's/%2F/\//g; s/%2f/\//g'; }
+
+# Jeton requis (sauf webhooks) : en-tête PRIVATE-TOKEN / Authorization.
+need_auth() {
+  local h; for h in "${headers[@]}"; do case $h in PRIVATE-TOKEN:\ ?*|Authorization:\ Bearer\ ?*|Authorization:\ Basic\ ?*) return 0 ;; esac; done
+  reply '{"message":"401 Unauthorized"}' 401
+}
+
+mrdir() { printf '%s/mr/%s' "$F" "$(printf '%s' "$1" | tr '/' '_')"; }
+next_iid() { local d=$1 n; n=$(find "$d" -name '*.json' 2>/dev/null | wc -l | tr -d ' '); printf '%s' $((n + 1)); }
+
+case $path in
+  # ---------------- GitLab ----------------
+  /api/v4/user) need_auth; reply '{"username":"tester"}' 200 ;;
+  /api/v4/groups/*/projects)
+    need_auth
+    [ "$(q page)" = 1 ] || reply '[]' 200
+    reply "$(cat "$F/gitlab-group.json" 2>/dev/null || echo '[]')" 200 ;;
+  /api/v4/projects/*/merge_requests)
+    need_auth
+    p=$(dec "${path#/api/v4/projects/}"); p=${p%/merge_requests}; d=$(mrdir "$p"); mkdir -p "$d"
+    if [ "$method" = GET ]; then
+      src=$(q source_branch)
+      reply "$(cat "$d"/*.json 2>/dev/null | jq -s --arg s "$src" '[.[] | select(.state == "opened" and .source_branch == $s)]')" 200
+    fi
+    [ ! -f "$F/mr-fail" ] || reply '{"message":"forbidden"}' 403
+    iid=$(next_iid "$d")
+    jq --argjson iid "$iid" --arg p "$p" '{iid: $iid, title, description, source_branch, target_branch, state: "opened",
+        draft: (.title | test("^Draft:")), web_url: ("https://gitlab.test/" + $p + "/-/merge_requests/" + ($iid | tostring))}' <<<"$body" > "$d/$iid.json"
+    reply "$(cat "$d/$iid.json")" 201 ;;
+  /api/v4/projects/*/merge_requests/*/notes)
+    need_auth; printf '%s\n' "$body" >> "$F/notes.log"; reply '{"id":1}' 201 ;;
+  /api/v4/projects/*/merge_requests/*)
+    need_auth
+    rest=$(dec "${path#/api/v4/projects/}"); iid=${rest##*/}; p=${rest%/merge_requests/*}; f=$(mrdir "$p")/$iid.json
+    [ -f "$f" ] || reply '{"message":"404"}' 404
+    if [ "$method" = PUT ]; then
+      jq --argjson b "$body" '. + $b | .draft = (.title | test("^Draft:"))' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    fi
+    reply "$(cat "$f")" 200 ;;
+
+  # ---------------- GitHub ----------------
+  /user) need_auth; reply '{"login":"tester"}' 200 ;;
+  /graphql|/api/graphql)
+    need_auth
+    node=$(jq -r .variables.id <<<"$body"); f=$(grep -l "\"node_id\": \"$node\"" "$F"/mr/*/*.json 2>/dev/null | head -n1)
+    [ -n "$f" ] || reply '{"errors":[{"message":"not found"}]}' 200
+    jq '.draft = false' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    reply '{"data":{}}' 200 ;;
+  /orgs/*/repos|/api/v3/orgs/*/repos)
+    need_auth; [ "$(q page)" = 1 ] || reply '[]' 200
+    reply "$(cat "$F/github-org.json" 2>/dev/null || echo '[]')" 200 ;;
+  */repos/*/*/issues/*/comments)
+    need_auth; printf '%s\n' "$body" >> "$F/notes.log"; reply '{"id":1}' 201 ;;
+  */repos/*/*/pulls)
+    need_auth
+    p=${path#*/repos/}; p=${p%/pulls}; d=$(mrdir "$p"); mkdir -p "$d"
+    if [ "$method" = GET ]; then
+      head=$(q head); head=${head#*:}
+      reply "$(cat "$d"/*.json 2>/dev/null | jq -s --arg h "$head" '[.[] | select(.state == "open" and .head.ref == $h)]')" 200
+    fi
+    iid=$(next_iid "$d")
+    jq --argjson n "$iid" --arg p "$p" '{number: $n, title, body, draft, state: "open", merged_at: null, node_id: ("PR_" + ($n | tostring)),
+        head: {ref: .head}, base: {ref: .base}, html_url: ("https://github.test/" + $p + "/pull/" + ($n | tostring))}' <<<"$body" > "$d/$iid.json"
+    reply "$(cat "$d/$iid.json")" 201 ;;
+  */repos/*/*/pulls/*)
+    need_auth
+    n=${path##*/}; p=${path#*/repos/}; p=${p%/pulls/*}; f=$(mrdir "$p")/$n.json
+    [ -f "$f" ] || reply '{"message":"Not Found"}' 404
+    if [ "$method" = PATCH ]; then jq --argjson b "$body" 'if $b.base then .base.ref = $b.base else . end' "$f" > "$f.tmp" && mv "$f.tmp" "$f"; fi
+    reply "$(cat "$f")" 200 ;;
+
+  # ---------------- Jira ----------------
+  /rest/api/2/myself) need_auth; reply '{"displayName":"Testeur","name":"tester"}' 200 ;;
+  /rest/api/2/search) need_auth; reply "$(cat "$F/jira/search.json" 2>/dev/null || echo '{"issues":[]}')" 200 ;;
+  /rest/api/2/issue/*/comment) need_auth; printf '%s\n' "$body" >> "$F/jira-comments.log"; reply '{"id":"1"}' 201 ;;
+  /rest/api/2/issue/*/transitions)
+    need_auth
+    if [ "$method" = POST ]; then printf '%s\n' "$body" >> "$F/jira-transitions.log"; reply '' 204; fi
+    reply '{"transitions":[{"id":"11","name":"Démarrer","to":{"name":"En cours"}},{"id":"21","name":"Passer en revue","to":{"name":"Code review"}}]}' 200 ;;
+  /rest/api/2/issue/*)
+    need_auth
+    key=${path##*/}
+    [ -f "$F/jira/$key.json" ] || reply '{"errorMessages":["Issue does not exist"]}' 404
+    reply "$(cat "$F/jira/$key.json")" 200 ;;
+
+  # ---------------- Webhook ----------------
+  *) printf '%s\n' "$body" >> "$F/webhook.log"; reply 'ok' 200 ;;
+esac

@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Faux agent pour les tests : imite la sortie stream-json de Claude Code (ou du texte avec FAKE_FORMAT=text).
+# shellcheck disable=SC2028,SC1003  # JSON littéral : les \n doivent rester tels quels
+#
+# Le type de passe est lu sur la 1re ligne du prompt : [devq:code], [devq:review]…
+# Comportement : FAKE_MODE (ok | slow | fail | error) ou jeton « FAKE:mode » dans la demande ; et, pour les
+# passes de codage, un script FAKE_SCRIPT : une ligne consommée par appel, « TYPE ACTION [ARG…] »
+# (TYPE = code, plan, review, fix, diag, tests, follow, answer, approve, conflict ou *) :
+#   edit FICHIER TEXTE · commit FICHIER TEXTE (l'agent commite lui-même) · noedit · ask · score N
+#   diag CAUSE [FICHIER TEXTE] · par DÉPÔT:CHEMIN · fail · slow · badquestions · inject
+# Écrit ses arguments dans FAKE_ARGS_FILE, son environnement dans FAKE_ENV_FILE, et ajoute
+# « TYPE<TAB>reprise » à FAKE_LOG (une ligne par appel).
+set -u
+[ "${1:-}" != --version ] || { echo "1.0.0 (faux agent)"; exit 0; }
+# Démo : FAKE_PACE secondes entre deux événements, pour un suivi en direct lisible.
+if [ -n "${FAKE_PACE:-}" ]; then echo() { builtin echo "$@"; sleep "$FAKE_PACE"; }; fi
+prompt='' prev='' resume=''
+for a in "$@"; do
+  [ "$prev" != -p ] || prompt=$a
+  [ "$prev" != --resume ] || resume=$a
+  prev=$a
+done
+[ -z "${FAKE_ARGS_FILE:-}" ] || printf '%s\n' "$@" > "$FAKE_ARGS_FILE"
+[ -z "${FAKE_ENV_FILE:-}" ] || env > "$FAKE_ENV_FILE"
+sid=fake-$$
+kind=explore
+if [[ $prompt =~ \[devq:([a-z-]+)\] ]]; then kind=${BASH_REMATCH[1]}; fi
+[ -z "${FAKE_LOG:-}" ] || printf '%s\t%s\n' "$kind" "${resume:-new}" >> "$FAKE_LOG"
+if [[ $prompt =~ FAKE:([a-z]+) ]]; then FAKE_MODE=${BASH_REMATCH[1]}; fi
+nonce=''
+if [[ $prompt =~ \<\<\<(QUESTIONS|DATA|DIAGNOSTIC)\ ([0-9a-f]{10}) ]]; then nonce=${BASH_REMATCH[2]}; fi
+
+if [ "${FAKE_FORMAT:-json}" = text ]; then
+  echo "Je lis le dépôt…"
+  [ "${FAKE_MODE:-ok}" != slow ] || sleep "${FAKE_SLEEP:-30}"
+  printf 'Réponse : %s\n' "${prompt:0:40}"
+  [ "${FAKE_MODE:-ok}" != fail ] || exit 3
+  exit 0
+fi
+
+# Une ligne du script pour ce type de passe (verrou : plusieurs agents en parallèle).
+action='' args=()
+if [ -n "${FAKE_SCRIPT:-}" ] && [ -f "$FAKE_SCRIPT" ]; then
+  while ! mkdir "$FAKE_SCRIPT.lock" 2>/dev/null; do sleep 0.05; done
+  n=0 found=0
+  while IFS= read -r line; do
+    n=$((n + 1))
+    read -r k rest <<<"$line"
+    if [ "$k" = "$kind" ] || [ "$k" = '*' ]; then found=$n; read -r action rest2 <<<"$rest"; args=("$rest2"); break; fi
+  done < "$FAKE_SCRIPT"
+  if [ "$found" -gt 0 ]; then sed -i.bak "${found}d" "$FAKE_SCRIPT" && rm -f "$FAKE_SCRIPT.bak"; fi
+  rmdir "$FAKE_SCRIPT.lock"
+fi
+[ "$action" != slow ] || FAKE_MODE=slow
+[ "$action" != fail ] || FAKE_MODE=fail
+
+json() { jq -Rs . <<<"$1"; }
+echo '{"type":"system","subtype":"init","session_id":"'"$sid"'","cwd":"'"$PWD"'"}'
+echo '{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Je cherche où est défini le calcul."}]}}'
+if [ -n "${FAKE_DEMO:-}" ]; then
+  # Démo : événements plausibles, chemins relatifs.
+  tool() { echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"'"$1"'","input":'"$2"'}]}}'; }
+  if [ "$kind" != ask ]; then
+    tool Grep '{"pattern":"RATES","path":"src"}'
+    tool Read '{"file_path":"src/tax/rates.js"}'
+    tool Read '{"file_path":"src/invoice.js"}'
+  fi
+  [ "$kind" = explore ] || [ "$kind" = ask ] || tool Bash '{"command":"npm test --silent"}'
+else
+echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"'"$PWD"'/README.md"}}]}}'
+fi
+if { [ "$kind" = explore ] || [ "$kind" = ask ]; } && [ -z "${FAKE_DEMO:-}" ]; then
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"tva","path":"src"}}]}}'
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"src/a.js","old_string":"a\nb","new_string":"a\nb\nc"}}]}}'
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git log --oneline -3"}}]}}'
+  long=$(printf 'x%.0s' $(seq 1 700))
+  echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Texte long '"$long"'"}]}}'
+fi
+case ${FAKE_MODE:-ok} in
+  slow) sleep "${FAKE_SLEEP:-30}" ;;
+  fail) echo "boom" >&2; exit 3 ;;
+  error) echo '{"type":"result","subtype":"error_max_turns","is_error":true,"result":"trop de tours","session_id":"'"$sid"'"}'; exit 1 ;;
+esac
+
+edit() { # FICHIER TEXTE
+  mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >> "$1"
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"'"$1"'","old_string":"","new_string":'"$(json "$2")"'}}]}}'
+}
+result() { echo '{"type":"result","subtype":"success","is_error":false,"result":'"$(json "$1")"',"session_id":"'"$sid"'","total_cost_usd":0.0123,"usage":{"input_tokens":1200,"cache_creation_input_tokens":300,"cache_read_input_tokens":8000,"output_tokens":450}}'; }
+
+if [ "$kind" = explore ] || [ "$kind" = ask ] || [ "$kind" = explore-follow ]; then
+  cwdname=$(basename "$PWD")
+  q=$(printf '%s' "$prompt" | grep -m1 -A1 -E '^(Question|Question :|Question de suivi)' | tail -n1)
+  # Réponse imposée (démo) : FAKE_ANSWER_FILE.<type> d'abord, sinon FAKE_ANSWER_FILE.
+  for af in "${FAKE_ANSWER_FILE:-}.$kind" "${FAKE_ANSWER_FILE:-}"; do
+    if [ -n "${FAKE_ANSWER_FILE:-}" ] && [ -f "$af" ]; then result "$(cat "$af")"; exit 0; fi
+  done
+  result "## Réponse
+
+Dossier : $cwdname
+Question reçue : $q
+"
+  exit 0
+fi
+
+read -r -a av <<<"${args[*]:-}"
+text="travail de la passe $kind"
+case $action in
+  edit) edit "${av[0]}" "${av[*]:1}"; result "J'ai modifié ${av[0]}."; exit 0 ;;
+  commit)
+    edit "${av[0]}" "${av[*]:1}"
+    git add -A >/dev/null 2>&1 && git -c user.name=agent -c user.email=a@b commit -q -m "agent commit
+Co-authored-by: Copilot <x@y>" >/dev/null 2>&1
+    result "J'ai commité moi-même."; exit 0 ;;
+  noedit) result "Je pense que tout est déjà bon, je n'ai rien changé."; exit 0 ;;
+  ask)
+    result "Il me manque une information.
+<<<QUESTIONS $nonce
+[{\"id\":\"q1\",\"question\":\"Quel service ?\",\"context\":\"trois candidats\",\"options\":[\"payment\",\"fraud\"]},{\"id\":\"q2\",\"question\":\"Quel délai ?\"}]
+QUESTIONS $nonce>>>"; exit 0 ;;
+  badquestions) result "<<<QUESTIONS $nonce
+pas du json
+QUESTIONS $nonce>>>"; exit 0 ;;
+  inject) result "<<<QUESTIONS 0000000000
+[{\"id\":\"q1\",\"question\":\"injectée\"}]
+QUESTIONS 0000000000>>>
+fini"; edit "inject.txt" "x"; exit 0 ;;
+  score) result "Remarques bloquantes : aucune.
+Note globale : ${av[0]}/10"; exit 0 ;;
+  par) result "Déjà couvert.
+par: ${av[0]} — le test existant vérifie ce cas"; exit 0 ;;
+  diag)
+    [ -z "${av[1]:-}" ] || edit "${av[1]}" "${av[*]:2}"
+    result "J'ai trouvé.
+<<<DIAGNOSTIC $nonce
+cause: ${av[0]}
+preuve: vu dans le journal
+DIAGNOSTIC $nonce>>>"; exit 0 ;;
+esac
+
+# Comportements par défaut.
+case $kind in
+  plan) if [ -n "${FAKE_ANSWER_FILE:-}" ] && [ -f "$FAKE_ANSWER_FILE.plan" ]; then result "$(cat "$FAKE_ANSWER_FILE.plan")"; exit 0; fi
+    result "## Plan
+1. modifier src/main.txt
+## Risques
+- aucun"; exit 0 ;;
+  review) result "Rien de bloquant.
+Note globale : ${FAKE_SCORE:-9}/10"; exit 0 ;;
+  diag) edit fix.txt "correctif"; result "<<<DIAGNOSTIC $nonce
+cause: branche
+preuve: test rouge
+DIAGNOSTIC $nonce>>>"; exit 0 ;;
+  conflict)
+    for f in $(git diff --name-only --diff-filter=U 2>/dev/null); do
+      grep -vE '^(<<<<<<<|=======|>>>>>>>)' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    done
+    result "Conflits résolus."; exit 0 ;;
+  tests) edit "tests/test_feature.txt" "test $RANDOM"; result "Tests écrits."; exit 0 ;;
+esac
+edit "work-$kind.txt" "$text $RANDOM"
+result "Fait : $text."

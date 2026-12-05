@@ -1,0 +1,11 @@
+.env
+.devq/
+.ai52/
+
+.coverage.trace
+demo/.work/
+.DS_Store
+.idea/
+__pycache__/
+devq.d/
+ai52.d/

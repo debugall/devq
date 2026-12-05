@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# devq-timeout SECONDES COMMANDE… — lance COMMANDE ; au-delà de SECONDES, TERM puis KILL 5 s plus tard.
+# Code de sortie : celui de COMMANDE, ou 124 si le délai est dépassé (comme timeout(1), absent de macOS).
+# Compatible bash 3.2 : il est lancé tel quel, sans passer par le préambule de bin/devq.
+secs=${1:?secondes}; shift
+# Son propre groupe de process : au délai, l'agent ET ce qu'il a lancé (outils, shells) sont arrêtés,
+# sinon un petit-enfant garderait la sortie ouverte et la passe ne finirait jamais.
+set -m
+"$@" &
+child=$!
+set +m
+mark=$(mktemp "${TMPDIR:-/tmp}/devq-timeout.XXXXXX")
+rm -f "$mark"
+(
+  left=$secs
+  while [ "$left" -gt 0 ]; do
+    kill -0 "$child" 2>/dev/null || exit 0
+    sleep 1; left=$((left - 1))
+  done
+  : > "$mark"
+  kill -TERM -- "-$child" 2>/dev/null
+  sleep 5
+  kill -KILL -- "-$child" 2>/dev/null
+) > /dev/null 2>&1 < /dev/null &   # ne garde pas la sortie ouverte (le lecteur attendrait la fin du chien de garde)
+dog=$!
+trap 'kill -TERM -- "-$child" 2>/dev/null' TERM INT HUP
+rc=0
+wait "$child" || rc=$?
+# wait est interrompu par un signal reçu : on attend la vraie fin de l'enfant.
+while kill -0 "$child" 2>/dev/null; do wait "$child" || rc=$?; done
+kill "$dog" 2>/dev/null
+if [ -e "$mark" ]; then rm -f "$mark"; exit 124; fi
+exit "$rc"

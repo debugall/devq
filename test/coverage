@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Couverture fonctionnelle des tests de bout en bout.
+
+  test/coverage TRACE
+
+TRACE : fichier écrit par devq quand DEVQ_COVERAGE est défini (une ligne par appel : « cmd args… »).
+La liste de référence est tirée du code lui-même, pour ne rien oublier quand une commande est ajoutée :
+  - commandes : la table de répartition de lib/load.sh ;
+  - sous-commandes et options : les motifs « case » des fonctions cmd_* (et des fonctions _ qu'elles appellent) ;
+  - réglages : les clés de share/env.example.fr, cherchées dans les tests.
+Sort en erreur (code 1) s'il manque quoi que ce soit.
+"""
+import glob, os, re, shlex, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+trace = sys.argv[1]
+
+def read(p):
+    with open(os.path.join(ROOT, p), encoding="utf-8") as f:
+        return f.read()
+
+# ── Fonctions de lib/cmd et leurs corps ─────────────────────────────────────
+funcs = {}
+for path in sorted(glob.glob(os.path.join(ROOT, "lib/cmd/*.sh"))):
+    lines = open(path, encoding="utf-8").read().split("\n")
+    i = 0
+    while i < len(lines):
+        m = re.match(r"^([a-z_][a-z0-9_]*)\(\) \{(.*)$", lines[i])
+        if m:
+            name, body = m.group(1), [m.group(2)]
+            if not m.group(2).rstrip().endswith("}"):
+                i += 1
+                end = None
+                while i < len(lines) and (lines[i] != "}" or end is not None):
+                    if end is not None and lines[i].strip() == end:
+                        end = None
+                    elif end is None:
+                        h = re.search(r"<<-?\s*'?\"?([A-Z]+)", lines[i])
+                        if h:
+                            end = h.group(1)
+                    body.append(lines[i]); i += 1
+            funcs[name] = "\n".join(body)
+        i += 1
+
+def closure(fn):
+    seen, todo = set(), [fn]
+    while todo:
+        f = todo.pop()
+        if f in seen or f not in funcs:
+            continue
+        seen.add(f)
+        for g in re.findall(r"\b(_[a-z0-9_]+|explore_follow|session_launch)\b", funcs[f]):
+            todo.append(g)
+    return seen
+
+# ── Commandes : table de lib/load.sh ────────────────────────────────────────
+load = read("lib/load.sh")
+commands = {}
+for pat, fn in re.findall(r"^[ \t]+([a-z'|-][^)\n]*)\) (?:ws_require; )?(cmd_[a-z_]+|runner_main)", load, re.M):
+    names = [n for n in pat.split("|") if not n.startswith("-")]
+    if fn == "runner_main" or not names:
+        continue
+    name = names[0].strip("'") or "(tableau de bord)"
+    commands[name] = (fn, [n.strip("'") for n in names])
+commands.setdefault("version", ("", ["version", "-V", "--version"]))
+
+# Lecture des « case » en respectant l'imbrication : motifs de niveau 1 (début de ligne ou après ;;).
+ITEM = re.compile(r"(?:^|;;)\s*\(?([^()\s;][^()\n;]*?)\)")
+def case_items(body, subject):
+    """Motifs des case dont le sujet correspond à la regex SUBJECT."""
+    out = []
+    lines, keep, end = body.split("\n"), [], None
+    for l in lines:                       # contenu des heredocs ignoré
+        if end is not None:
+            if l.strip() == end:
+                end = None
+            continue
+        keep.append(l)
+        h = re.search(r"<<-?\s*'?\"?([A-Z]+)", l)
+        if h:
+            end = h.group(1)
+    lines = keep
+    for i, l in enumerate(lines):
+        m = re.search(r"\bcase (\S+) in\b(.*)$", l)
+        if not m or not re.fullmatch(subject, m.group(1)):
+            continue
+        depth, rest = 1, [m.group(2)] + lines[i + 1:]
+        for k, t in enumerate(rest):
+            code = re.sub(r"'[^']*'|\"[^\"]*\"", "''", t)
+            if depth == 1:
+                out += [x.strip() for x in ITEM.findall(code)]
+            depth += len(re.findall(r"\bcase \S+ in\b", code)) - len(re.findall(r"\besac\b", code))
+            if depth <= 0:
+                break
+    return out
+
+SUBJ_SUB = r'"?\$(?:sub|\{1:-[a-z]*\})"?'
+SUBJ_OPT = r'"?\$(?:1|a|\{1:-\}|arg|opt)"?'
+def subcommands(fn):
+    subs = set()
+    for f in closure(fn):
+        for it in case_items(funcs.get(f, ""), SUBJ_SUB):
+            first = it.split("|")[0]
+            if re.fullmatch(r"[a-z][a-z0-9-]*", first):
+                subs.add(first)
+    return subs
+
+def options(fn):
+    opts = {}
+    fs = closure(fn) - {"_parse_sp"}
+    for f in fs:
+        body = funcs.get(f, "")
+        for it in case_items(body, SUBJ_OPT) + case_items(body, SUBJ_SUB):
+            al = it.split("|")
+            if all(re.fullmatch(r"--?[a-zA-Z][a-z0-9-]*", x) for x in al):
+                opts[max(al, key=len)] = set(al)
+        for o in re.findall(r"_has (--[a-z][a-z0-9-]*)|!?= (--[a-z][a-z0-9-]*) \]", body):
+            o = o[0] or o[1]
+            opts[o] = {o}
+    # -m / --message de _parse_sp : seulement là où le message sert.
+    if "_parse_sp" in closure(fn) and any("MSG" in funcs.get(f, "") for f in fs):
+        opts["--message"] = {"-m", "--message"}
+    for h in ("--help", "-h"):
+        opts.pop(h, None)
+    return opts
+
+# ── Trace ────────────────────────────────────────────────────────────────────
+calls = {}
+with open(trace, encoding="utf-8", errors="replace") as f:
+    for line in f:
+        line = line.rstrip("\n")
+        try:
+            toks = shlex.split(line)
+        except ValueError:
+            toks = line.split()
+        cmd = toks[0] if toks else ""
+        calls.setdefault(cmd, []).append(toks[1:])
+
+def used(aliases):
+    out = []
+    for a in aliases:
+        out += calls.get(a, [])
+    return out
+
+missing, total = [], 0
+report = []
+for name in sorted(commands):
+    fn, aliases = commands[name]
+    runs = used(aliases if name != "(tableau de bord)" else [""])
+    total += 1
+    if not runs:
+        missing.append(f"commande   {name}")
+    toks = {t.split("=")[0] for r in runs for t in r}
+    firsts = {r[0] for r in runs if r}
+    for s in sorted(subcommands(fn)) if fn else []:
+        total += 1
+        if s not in firsts:
+            missing.append(f"sous-cmd   {name} {s}")
+    for key, al in sorted(options(fn).items()) if fn and name != "completion" else []:
+        total += 1
+        if not (al & toks):
+            missing.append(f"option     {name} {key}")
+
+# Réglages du .env : chaque clé documentée doit apparaître dans au moins un test.
+tests = "\n".join(open(p, encoding="utf-8").read() for p in glob.glob(os.path.join(ROOT, "test/*.bats")) + [os.path.join(ROOT, "test/helpers/common.bash")])
+for key in re.findall(r"^#?\s*([A-Z][A-Z0-9_]+)=", read("share/env.example.fr"), re.M):
+    total += 1
+    if key not in tests:
+        missing.append(f"réglage    {key}")
+
+covered = total - len(missing)
+print(f"Couverture e2e : {covered}/{total} ({100 * covered // total} %)")
+for m in missing:
+    print("  ✗", m)
+sys.exit(1 if missing else 0)

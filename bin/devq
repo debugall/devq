@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# devq — usine à code IA en ligne de commande. Licence MIT.
+# Ce préambule doit rester lisible par bash 3.2 : il relance le script sous un bash >= 4.2.
+if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ] ||
+   { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -lt 2 ]; }; then
+  if [ -z "${DEVQ_REEXEC:-}" ]; then
+    for b in "${DEVQ_BASH:-}" /opt/homebrew/bin/bash /usr/local/bin/bash /usr/bin/bash /bin/bash; do
+      [ -n "$b" ] && [ -x "$b" ] || continue
+      if "$b" -c '[ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 2 ]; }' 2>/dev/null; then
+        DEVQ_REEXEC=1 exec "$b" "$0" "$@"
+      fi
+    done
+  fi
+  echo "devq: bash >= 4.2 required (found ${BASH_VERSION:-?}). macOS: brew install bash" >&2
+  exit 1
+fi
+
+set -Eeuo pipefail
+
+# Dossier d'installation, liens symboliques résolus (sans readlink -f, absent de vieux macOS).
+_src=${BASH_SOURCE[0]}
+while [ -L "$_src" ]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd)
+  _src=$(readlink "$_src"); [[ $_src == /* ]] || _src=$_dir/$_src
+done
+DEVQ_ROOT=$(cd -P "$(dirname "$_src")/.." && pwd)
+DEVQ_BIN=$DEVQ_ROOT/bin/devq
+export DEVQ_ROOT DEVQ_BIN
+unset _src _dir
+# Ancien nom (ai52) : les variables d'environnement AI52_* valent pour les DEVQ_* non définies.
+while IFS= read -r _v; do
+  [ -n "$_v" ] || continue
+  _n=DEVQ_${_v#AI52_}; [ -n "${!_n+x}" ] || export "$_n=${!_v}"
+done < <(compgen -e | grep '^AI52_' || true)
+unset _v _n
+
+# shellcheck source=../lib/load.sh
+. "$DEVQ_ROOT/lib/load.sh"
+
+devq_main "$@"

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Démon de devq : équivalent de « devq daemon run » (premier plan, pour systemd / launchd).
+exec "$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)/devq" daemon run "$@"

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Fond : la couleur du terminal (thème du tableau de bord) -->
+  <rect width="512" height="512" rx="112" fill="#1E1E2E"/>
+  <!-- L'invite -->
+  <path d="M92 196 l64 60 l-64 60" fill="none" stroke="#94E2D5" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- La file : une tâche en cours (pleine), une prête, une en attente (contour) -->
+  <rect x="196" y="214" width="76" height="84" rx="18" fill="#94E2D5"/>
+  <rect x="290" y="214" width="76" height="84" rx="18" fill="#94E2D5" fill-opacity="0.45"/>
+  <rect x="387" y="217" width="70" height="78" rx="16" fill="none" stroke="#94E2D5" stroke-opacity="0.6" stroke-width="6"/>
+  <!-- Nom -->
+  <text x="256" y="420" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="64" font-weight="700" fill="#CDD6F4">devq</text>
+</svg>

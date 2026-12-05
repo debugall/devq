@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# Pilote un programme dans un pseudo-terminal : pty-drive DÉLAI CMD... -- TOUCHE...
+# Les touches (séquences \n \r \e[B…) sont envoyées une à une, avec DÉLAI secondes entre chacune.
+# La sortie du programme est recopiée sur stdout. Sert aux tests des assistants interactifs.
+import os, pty, select, sys, time
+
+delay = float(sys.argv[1])
+sep = sys.argv.index("--")
+cmd, keys = sys.argv[2:sep], [k.encode().decode("unicode_escape").encode("latin-1") for k in sys.argv[sep + 1:]]
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ["TERM"] = "xterm"
+    os.execvp(cmd[0], cmd)
+# PTY_ROWS : hauteur du terminal simulé (pour les tests du pager).
+if os.environ.get("PTY_ROWS"):
+    import fcntl, struct, termios
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", int(os.environ["PTY_ROWS"]), 100, 0, 0))
+out = bytearray()
+def pump(t):
+    end = time.time() + t
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try:
+                b = os.read(fd, 65536)
+            except OSError:
+                return False
+            if not b:
+                return False
+            out.extend(b)
+    return True
+pump(0.8)
+for k in keys:
+    os.write(fd, k)
+    if not pump(delay):
+        break
+pump(2.0)
+try:
+    os.kill(pid, 15)
+except ProcessLookupError:
+    pass
+sys.stdout.buffer.write(bytes(out))
