@@ -219,7 +219,7 @@ cmd_doctor() {
   ws_require
   _doc ok "$(t doc.workspace "$WS")"
   if [ -f "$WS/.env" ]; then
-    perm=$(stat -f '%Lp' "$WS/.env" 2>/dev/null || stat -c '%a' "$WS/.env" 2>/dev/null || echo '?')
+    perm=$(stat -c '%a' "$WS/.env" 2>/dev/null || stat -f '%Lp' "$WS/.env" 2>/dev/null || echo '?')
     if [ "$perm" = 600 ]; then _doc ok "$(t doc.env_ok)"; else _doc warn "$(t doc.env_perm "$perm")"; fi
   else
     _doc warn "$(t doc.no_env)"

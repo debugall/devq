@@ -8,7 +8,7 @@ teardown() { teardown_ws; }
 
 @test "init crée l'espace, un .env en 600 et le .gitignore" {
   [ -d .devq/sessions ] && [ -f devq.d/repos.conf ]
-  [ "$(stat -f %Lp .env 2>/dev/null || stat -c %a .env)" = 600 ]
+  [ "$(stat -c %a .env 2>/dev/null || stat -f %Lp .env)" = 600 ]
   grep -qx '.env' .gitignore && grep -qx '.devq/' .gitignore
 }
 

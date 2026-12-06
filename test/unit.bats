@@ -204,7 +204,7 @@ Où ?" | jq -R -r -f "$DEVQ_ROOT/share/jq/claude.jq")
   cat > "$BATS_TEST_TMPDIR/spy" <<'X'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$FAKE_FORGE.args"
-for a; do case $a in @*) [ -f "${a#@}" ] && stat -f %Lp "${a#@}" 2>/dev/null > "$FAKE_FORGE.mode" || stat -c %a "${a#@}" > "$FAKE_FORGE.mode" ;; esac; done
+for a; do case $a in @*) [ -f "${a#@}" ] && { stat -c %a "${a#@}" 2>/dev/null || stat -f %Lp "${a#@}"; } > "$FAKE_FORGE.mode" ;; esac; done
 exec "$(dirname "$0")/../fake-curl-real" "$@"
 X
   mkdir -p "$FAKE_FORGE"; ln -s "$BATS_TEST_DIRNAME/fake-curl" "$BATS_TEST_TMPDIR/fake-curl-real"

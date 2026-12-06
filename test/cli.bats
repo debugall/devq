@@ -28,7 +28,7 @@ PTY=$BATS_TEST_DIRNAME/helpers/pty-drive
   run "$DEVQ" init --yes --lang en --agent codex --model o4
   [ "$status" -eq 0 ]
   grep -qx 'AGENT=codex' .env; grep -qx 'AGENT_MODEL=o4' .env; grep -qx 'DEVQ_LANG=en' .env
-  [ "$(stat -f %Lp .env 2>/dev/null || stat -c %a .env)" = 600 ]
+  [ "$(stat -c %a .env 2>/dev/null || stat -f %Lp .env)" = 600 ]
 }
 
 @test "migration d'un espace ai52 (ancien nom) : dossiers, .env, prompts, chemins des worktrees ; démon encore actif → refus" {
@@ -50,7 +50,7 @@ PTY=$BATS_TEST_DIRNAME/helpers/pty-drive
   [ "$status" -eq 0 ]; [[ $output == *"converti au nouveau nom"* ]]
   [ -d .devq ] && [ ! -e .ai52 ] && [ -d devq.d ] && [ ! -e ai52.d ]
   grep -q '^DEVQ_LANG=' .env; ! grep -q '^AI52_' .env
-  [ "$(stat -f %Lp .env 2>/dev/null || stat -c %a .env)" = 600 ]
+  [ "$(stat -c %a .env 2>/dev/null || stat -f %Lp .env)" = 600 ]
   head -1 devq.d/prompts/review.fr.md | grep -qx '\[devq:review\]'
   ! grep -rqF "$WSDIR/.ai52" .devq --include='*.json'
   git -C "$(pstate S-0001 app .workdir)" status --short >/dev/null     # le worktree déplacé fonctionne
@@ -480,11 +480,13 @@ PTY=$BATS_TEST_DIRNAME/helpers/pty-drive
   script "code ask"
   "$DEVQ" new code -r app -p "Questions" --wait >/dev/null || true
   [ "$(state S-0002 .status)" = asked ]
-  # S-0002 (à toi) est en tête : a → répondre (↓ = fraud, puis texte), une touche pour revenir ;
-  # j → S-0001, r → lancer ; ? → aide ; Entrée → carte ; R → dépôts ; q.
-  DEVQ_NO_PAGER=1 "$PTY" 0.5 "$DEVQ" -- 'a' '\x1b[B' '\r' '10s\r' ' ' 'j' 'r' ' ' '?' ' ' '\r' ' ' 'R' ' ' 'q' > dash.txt
+  # S-0002 (à toi) est en tête : a → répondre (↓ = fraud, puis texte), une touche pour revenir, q.
+  DEVQ_NO_PAGER=1 "$PTY" 0.5 "$DEVQ" -- 'a' '\x1b[B' '\r' '10s\r' ' ' 'q' > dash.txt
   grep -q "À TOI" dash.txt
   wait_status S-0002 done 20
+  # S-0002 terminée passe sous S-0001 (prête) : Début → S-0001, j → S-0002, k → S-0001, r → lancer ;
+  # ? → aide ; Entrée → carte ; R → dépôts ; q.
+  DEVQ_NO_PAGER=1 "$PTY" 0.5 "$DEVQ" -- '\x1b[H' 'j' 'k' 'r' ' ' '?' ' ' '\r' ' ' 'R' ' ' 'q' >> dash.txt
   grep -q "fraud" .devq/sessions/S-0002/passes/002-answer-app/prompt.md
   wait_status S-0001 answered 20
   grep -q "review-mr" dash.txt                       # l'aide s'est affichée

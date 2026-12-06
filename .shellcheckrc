@@ -9,3 +9,5 @@ external-sources=true
 # analyse fichier par fichier et ne les voit pas.
 disable=SC2034
 disable=SC2153
+# « A && B || C » : écrit en connaissance de cause (shellcheck 0.9 le signale encore).
+disable=SC2015

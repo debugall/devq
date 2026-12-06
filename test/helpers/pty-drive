@@ -5,7 +5,8 @@
 # La sortie du programme est recopiée sur stdout. Sert aux tests des assistants interactifs.
 import os, pty, select, sys, time
 
-delay = float(sys.argv[1])
+# PTY_SCALE multiplie les délais (2 par défaut en CI, où les machines sont plus lentes).
+delay = float(sys.argv[1]) * float(os.environ.get("PTY_SCALE") or (2 if os.environ.get("CI") else 1))
 sep = sys.argv.index("--")
 cmd, keys = sys.argv[2:sep], [k.encode().decode("unicode_escape").encode("latin-1") for k in sys.argv[sep + 1:]]
 pid, fd = pty.fork()
