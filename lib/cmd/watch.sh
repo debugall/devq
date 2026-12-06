@@ -10,6 +10,8 @@
 cmd_dashboard() { WATCH_HOME=1 cmd_watch "$@"; }
 
 cmd_watch() {
+  WATCH_FILTER=''
+  if [ "${1:-}" = -q ]; then WATCH_FILTER=${2?}; shift 2; fi
   if [ -n "${1:-}" ]; then cmd_logs "$1" -f; return; fi
   _watch_init
   if ! is_tty; then
@@ -42,7 +44,7 @@ cmd_watch() {
       home) WATCH_SEL=${WATCH_IDS[0]:-} ;;
       end) [ "${#WATCH_IDS[@]}" = 0 ] || WATCH_SEL=${WATCH_IDS[-1]} ;;
       enter) _watch_sub cmd_show "$cur" ;;
-      esc) break ;;
+      esc) if [ -n "${WATCH_FILTER:-}" ]; then WATCH_FILTER=''; else break; fi ;;
       char)
         case $KEYCH in
           q|Q) break ;;
@@ -66,6 +68,7 @@ cmd_watch() {
           P) _watch_sub _watch_recur ;;
           D) _watch_sub cmd_doctor ;;
           '?') _watch_sub cmd_help ;;
+          /) _watch_search ;;
         esac ;;
     esac
   done
@@ -144,6 +147,18 @@ _watch_move() {
   WATCH_SEL=${WATCH_IDS[i]}
 }
 
+# _watch_search — saisie du filtre sur la dernière ligne (identifiant, titre, demande, projet) ;
+# vide = plus de filtre. Échap au tableau de bord l'efface aussi.
+_watch_search() {
+  local q=''
+  printf '\e[%s;1H\e[K%s%s/%s %s ' "$WATCH_ROWS" "$C_RUN" "$C_B" "$C_OFF" "$(t ui.search_prompt)" > "$UI_TTY"
+  printf '\e[?25h' > "$UI_TTY"
+  IFS= read -r -e -i "${WATCH_FILTER:-}" q < "$UI_TTY" || q=''
+  printf '\e[?25l' > "$UI_TTY"
+  q=${q#"${q%%[![:space:]]*}"}; q=${q%"${q##*[![:space:]]}"}
+  WATCH_FILTER=$q WATCH_SEL='' WATCH_SHOWN=()
+}
+
 # Sous-vue hors de l'écran alterné ; une touche y ramène.
 _watch_sub() {
   [ -n "${2-x}" ] || return 0
@@ -211,36 +226,38 @@ _watch_render() {
   if [ -e "$DATA/sessions" ] && compgen -G "$DATA/sessions/*/session.json" >/dev/null; then
     defs=$(jq -n '[inputs | {key: (input_filename | split("/") | .[-2]),
                      value: {title: ((.label // "") as $l | if $l != "" then $l else ((.prompt // "") | gsub("\\s+"; " ")) end),
-                             np: (.projects | length), p0: (.projects[0].name // "")}}] | from_entries' \
+                             np: (.projects | length), p0: (.projects[0].name // ""),
+                             q: ([.label, .prompt, (.projects[]? | .name, .path)] | map(select(. != null)) | join(" ") | ascii_downcase)}}] | from_entries' \
              "$DATA"/sessions/*/session.json)
   fi
   # Une ligne par session : section, identifiant, statut, titre, projets, étapes, étape en cours, erreur, début, fin.
-  rows=$(jq -r --argjson d "$defs" --argjson now "$now" '
+  rows=$(jq -r --argjson d "$defs" --argjson now "$now" --arg f "${WATCH_FILTER:-}" '
     def ep: if . == null or . == "" then 0 else (fromdateiso8601? // 0) end;
     .[] | select(.hidden | not)
     | (if .attention then "you"
        elif .status == "running" or .status == "queued" then "run"
        elif .status == "created" then "ready"
        elif .status == "scheduled" then "sched"
-       elif (.status | IN("answered","done","validated","stopped","error"))
-            and (((.ended // .created) | ep) > ($now - 86400)) then "done"
+       elif (.status | IN("answered","done","validated","stopped","error")) then
+         (if ((.ended // .created) | ep) > ($now - 86400) then "done" else "old" end)
        else empty end) as $sec
     | ((if (.steps // []) | length > 0 then .steps else ([.projects[]?][0].steps // []) end) | map(.id + ":" + .status) | join(",")) as $steps
     | ([(.steps // [])[], ((.projects // {})[] | (.steps // [])[]) | select(.status == "running")][0].id // "") as $step
     | [$sec, .id, .status, ($d[.id].title // ""), ($d[.id].np // 0 | tostring), ($d[.id].p0 // ""),
        $steps, $step, ((.error // "") | tostring | gsub("\\s+"; " ")), (.started | ep | tostring), (.ended | ep | tostring),
        (.scheduled // "" | tostring), (.rate_wait // 0 | tostring), (if .breaker.open then "1" else "" end),
-       (if [(.projects // {})[] | .mr.url // empty | select(. != "")] | length > 0 then "1" else "" end)]
+       (if [(.projects // {})[] | .mr.url // empty | select(. != "")] | length > 0 then "1" else "" end),
+       (if $f == "" or ((.id | ascii_downcase) + " " + ($d[.id].q // "") | contains($f | ascii_downcase)) then "1" else "0" end)]
     | @tsv | gsub("\t"; "\u001f")' <<<"$states")
-  local -a R_SEC=() R_ID=() R_ST=() R_TI=() R_NP=() R_P0=() R_STEPS=() R_STEP=() R_ERR=() R_BEG=() R_END=() R_SCH=() R_RW=() R_BRK=() R_MR=()
-  local sec id st ti np p0 steps step err beg end sch rw brk mr
+  local -a R_SEC=() R_ID=() R_ST=() R_TI=() R_NP=() R_P0=() R_STEPS=() R_STEP=() R_ERR=() R_BEG=() R_END=() R_SCH=() R_RW=() R_BRK=() R_MR=() R_HIT=()
+  local sec id st ti np p0 steps step err beg end sch rw brk mr hit
   if [ -n "$rows" ]; then
-    while IFS=$'\037' read -r sec id st ti np p0 steps step err beg end sch rw brk mr; do
+    while IFS=$'\037' read -r sec id st ti np p0 steps step err beg end sch rw brk mr hit; do
       R_SEC+=("$sec") R_ID+=("$id") R_ST+=("$st") R_TI+=("$ti") R_NP+=("$np") R_P0+=("$p0")
-      R_STEPS+=("$steps") R_STEP+=("$step") R_ERR+=("$err") R_BEG+=("$beg") R_END+=("$end") R_SCH+=("$sch") R_RW+=("$rw") R_BRK+=("$brk") R_MR+=("$mr")
+      R_STEPS+=("$steps") R_STEP+=("$step") R_ERR+=("$err") R_BEG+=("$beg") R_END+=("$end") R_SCH+=("$sch") R_RW+=("$rw") R_BRK+=("$brk") R_MR+=("$mr") R_HIT+=("$hit")
     done <<<"$rows"
   fi
-  local n=${#R_ID[@]} i nyou=0 nrun=0 nq=0 nready=0 nsched=0 ndone=0 nerr=0
+  local n=${#R_ID[@]} i nyou=0 nrun=0 nq=0 nready=0 nsched=0 ndone=0 nerr=0 nold=0
   for ((i = 0; i < n; i++)); do
     case ${R_SEC[i]} in
       you) nyou=$((nyou + 1)) ;;
@@ -248,6 +265,7 @@ _watch_render() {
       ready) nready=$((nready + 1)) ;;
       sched) nsched=$((nsched + 1)) ;;
       done) if [ "${R_ST[i]}" = error ]; then nerr=$((nerr + 1)); else ndone=$((ndone + 1)); fi ;;
+      old) nold=$((nold + 1)) ;;
     esac
   done
   # Du travail en file mais personne pour le prendre : on relance le démon, sans rien demander.
@@ -267,15 +285,21 @@ _watch_render() {
 
   # La sélection : la session choisie si elle est encore là, sinon la première.
   local keep=0
-  for ((i = 0; i < n; i++)); do [ "${R_ID[i]}" != "${WATCH_SEL:-}" ] || keep=1; done
+  for ((i = 0; i < n; i++)); do [ "${R_ID[i]}" != "${WATCH_SEL:-}" ] || [ "${R_HIT[i]}" != 1 ] || keep=1; done
   if [ "$keep" = 0 ]; then
     WATCH_SEL=''
     local want
-    for want in you run ready sched "done"; do
-      for ((i = 0; i < n; i++)); do [ "${R_SEC[i]}" != "$want" ] || { WATCH_SEL=${R_ID[i]}; break 2; }; done
+    for want in you run ready sched "done" old; do
+      for ((i = 0; i < n; i++)); do [ "${R_SEC[i]}" != "$want" ] || [ "${R_HIT[i]}" != 1 ] || { WATCH_SEL=${R_ID[i]}; break 2; }; done
     done
   fi
 
+  if [ -n "${WATCH_FILTER:-}" ]; then
+    local nhit=0 sl
+    for ((i = 0; i < n; i++)); do [ "${R_HIT[i]}" != 1 ] || [ -z "${R_SEC[i]}" ] || nhit=$((nhit + 1)); done
+    if [ "$nhit" -gt 0 ]; then _tv sl ui.search_on "$WATCH_FILTER" "$nhit"; else _tv sl ui.search_none "$WATCH_FILTER"; fi
+    WATCH_LINES+=("" "   $C_RUN$C_B/$C_OFF $sl")
+  fi
   # Étroit : la frise cède sa place au titre.
   WATCH_FRISE=1; [ "$cols" -ge 120 ] || WATCH_FRISE=0
   local wt=$((cols - 125 + 60 * (1 - WATCH_FRISE))); [ "$wt" -ge 16 ] || wt=16; [ "$wt" -le 50 ] || wt=50
@@ -283,8 +307,10 @@ _watch_render() {
   _watch_section run "$C_RUN"$'\001'"$C_OFF" "$C_RUN" ui.sec_running $((nrun + nq)) "$cols" "$wt" "$now" 0
   _watch_section ready "$S_TODO" "$C_B" ui.sec_ready "$nready" "$cols" "$wt" "$now" 0
   _watch_section sched "⏱" "$C_B" ui.sec_scheduled "$nsched" "$cols" "$wt" "$now" 0
-  _watch_section "done" "$S_OK" "$C_OK" ui.sec_done $((ndone + nerr)) "$cols" "$wt" "$now" 6
-  [ "$n" -gt 0 ] || _watch_welcome
+  # Terminées : celles des dernières 24 h d'abord, puis les plus anciennes ; six affichées, les autres
+  # apparaissent quand la sélection descend jusqu'à elles.
+  _watch_section "done" "$S_OK" "$C_OK" ui.sec_done $((ndone + nerr + nold)) "$cols" "$wt" "$now" 6
+  [ "$n" -gt 0 ] || [ -n "${WATCH_FILTER:-}" ] || _watch_welcome
   WATCH_LINES+=("")
 
   local f0=${#WATCH_LINES[@]}
@@ -393,13 +419,26 @@ _watch_week() {
 
 # _watch_section CLÉ SYMBOLE COULEUR TITRE NOMBRE LARGEUR LARGEUR_TITRE MAINTENANT MAX
 _watch_section() {
-  local key=$1 sym=$2 color=$3 tkey=$4 count=$5 cols=$6 wt=$7 now=$8 max=$9 head i shown=0 more
+  local key=$1 sym=$2 color=$3 tkey=$4 count=$5 cols=$6 wt=$7 now=$8 max=$9 head i shown=0 more pos=0 lim
+  local -a idx=()
   [ "$count" -gt 0 ] || return 0
+  for ((i = 0; i < ${#R_ID[@]}; i++)); do
+    [ "${R_SEC[i]}" = "$key" ] || { [ "$key" = "done" ] && [ "${R_SEC[i]}" = old ]; } || continue
+    [ "${R_HIT[i]}" = 1 ] || continue
+    idx+=("$i")
+    [ "${R_ID[i]}" != "${WATCH_SEL:-}" ] || pos=${#idx[@]}
+  done
+  # Pendant une recherche, le nombre et la liste sont ceux des sessions trouvées, toutes affichées.
+  count=${#idx[@]}
+  [ "$count" -gt 0 ] || return 0
+  [ -z "${WATCH_FILTER:-}" ] || max=0
   _tv head "$tkey"
   WATCH_LINES+=("" " $color$sym $C_B$head$C_OFF $C_DIM· $count$C_OFF")
-  for ((i = 0; i < ${#R_ID[@]}; i++)); do
-    [ "${R_SEC[i]}" = "$key" ] || continue
-    if [ "$max" -gt 0 ] && [ "$shown" -ge "$max" ]; then continue; fi
+  # Au-delà de MAX, la liste s'allonge jusqu'à la session choisie ; les suivantes restent atteignables.
+  lim=${#idx[@]}
+  if [ "$max" -gt 0 ]; then lim=$max; [ "$pos" -le "$lim" ] || lim=$pos; fi
+  for i in "${idx[@]}"; do
+    if [ "$shown" -ge "$lim" ]; then WATCH_IDS+=("${R_ID[i]}"); continue; fi
     shown=$((shown + 1))
     _watch_row "$i" "$cols" "$wt" "$now"
   done
@@ -551,7 +590,7 @@ _watch_footer() {
   for k in c:key_code e:key_explore n:key_question d:key_day L:key_local; do line+="$(_watch_key_label "${k%%:*}" "ui.${k#*:}")"; done
   WATCH_LINES+=("$line")
   line=" $C_DIM↑↓$C_OFF $(t ui.key_move)    "
-  for k in t:key_todo P:key_recur R:key_repos D:key_health '?':key_help q:key_quit; do line+="$(_watch_key_label "${k%%:*}" "ui.${k#*:}")"; done
+  for k in /:key_search t:key_todo P:key_recur R:key_repos D:key_health '?':key_help q:key_quit; do line+="$(_watch_key_label "${k%%:*}" "ui.${k#*:}")"; done
   WATCH_LINES+=("$line")
 }
 

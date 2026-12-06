@@ -78,8 +78,13 @@ teardown() { teardown_ws; }
   past() { jq --argjson n $(( $(date +%s) - 10 )) '.next = $n' .devq/schedules/R-0001.json > r && mv r .devq/schedules/R-0001.json; }
   past; "$DEVQ" daemon start >/dev/null
   wait_status S-0001 done 30
-  past
-  for _ in $(seq 30); do [ "$(jq '.runs | length' .devq/schedules/R-0001.json)" = 2 ] && break; sleep 0.2; done
+  # Le démon peut réécrire la récurrence juste après la fin de S-0001 : l'échéance est reposée tant
+  # que la deuxième exécution n'est pas consignée.
+  for _ in $(seq 100); do
+    [ "$(jq '.runs | length' .devq/schedules/R-0001.json)" = 2 ] && break
+    [ "$(jq -r .next .devq/schedules/R-0001.json)" -le "$(date +%s)" ] || past
+    sleep 0.2
+  done
   [ "$(jq -r '.runs[1].skipped' .devq/schedules/R-0001.json)" = no_commits ]
   [ ! -d .devq/sessions/S-0002 ]
 }

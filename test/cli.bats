@@ -585,6 +585,24 @@ PTY=$BATS_TEST_DIRNAME/helpers/pty-drive
   [[ $output == *"✔ Préparation ━ ✔ Exploration ━ ✔ Réponse"* ]]   # la frise nommée, en large
   run env COLUMNS=90 "$DEVQ"
   [[ $output != *"✔ Préparation ━ ✔"* ]]             # étroit : la frise cède la place au titre
+  # Les résumées restent atteignables : Fin → la plus ancienne, affichée et choisie.
+  DEVQ_NO_PAGER=1 "$PTY" 0.5 "$DEVQ" -- '\x1b[F' '\r' ' ' q > dash.txt
+  plain=$(sed 's/\x1b\[[0-9;?<>]*[a-zA-Z]//g' dash.txt)
+  [[ $plain == *"▸ S-0001"* ]]; [[ $plain == *"S-0001 · Question 1"* ]]
+  # / : recherche (titre, identifiant), Entrée sur la session trouvée, Échap pour tout revoir.
+  DEVQ_NO_PAGER=1 "$PTY" 0.5 "$DEVQ" -- / 'question 2\r' '\r' ' ' / '\x15rien de tel\r' '\x1b' '\x1b' > dash.txt
+  plain=$(sed 's/\x1b\[[0-9;?<>]*[a-zA-Z]//g' dash.txt)
+  [[ $plain == *"Recherche « question 2 » · 1 trouvée(s)"* ]]; [[ $plain == *"S-0002 · Question 2"* ]]
+  [[ $plain == *"Aucune session ne correspond à « rien de tel »"* ]]
+  [[ $plain == *"/ "*"rechercher"* ]]
+  run env COLUMNS=150 "$DEVQ" watch -q s-0007
+  [[ $output == *"S-0007"* ]]; [[ $output != *"S-0006"* ]]; [[ $output == *"TERMINÉ · 1"* ]]
+  # Finie il y a plus de 24 h : toujours listée et choisissable, mais hors du « bouclé aujourd'hui ».
+  jq '.ended = "2020-01-01T00:00:00Z"' .devq/sessions/S-0008/state.json > s.json && mv s.json .devq/sessions/S-0008/state.json
+  run env COLUMNS=150 "$DEVQ"
+  [[ $output == *"Tout est bouclé : 7 sessions terminées"* ]]; [[ $output == *"TERMINÉ · 8"* ]]
+  DEVQ_NO_PAGER=1 "$PTY" 0.5 "$DEVQ" -- '\x1b[F' '\r' ' ' q > dash.txt   # l'ancienne vient en dernier
+  [[ $(sed 's/\x1b\[[0-9;?<>]*[a-zA-Z]//g' dash.txt) == *"S-0008 · Question 8"* ]]
 }
 
 @test "tableau de bord : bilan des 7 derniers jours (sessions, MR, note, durée, jetons)" {

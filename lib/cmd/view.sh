@@ -73,6 +73,7 @@ cmd_show() {
     < <(session_get "$sid" '.projects[] | "\(.name)\(if .kind == "dir" then " (" + .path + ")" elif (.branch // "") != "" then " @ " + .branch else "" end)"')
   if _is_work "$sid"; then printf '\n'; show_projects "$sid"
   else printf '\n   %s\n\n' "$(frise_line "$state")"; frise_details "$state"; fi
+  show_followups "$sid" "$cols"
   printf '\n   %s%s%s' "$(status_color "$(jq -r .status <<<"$state")")" "$(status_text "$state")" "$C_OFF"
   local tin tout tcache
   read -r tin tout tcache < <(jq -r '.tokens // {} | "\(.in // 0) \(.out // 0) \(.cache // 0)"' <<<"$state")
@@ -168,4 +169,46 @@ _session_agent() {
   local a
   a=$(session_get "$1" '(.agent // "") as $a | if $a != "" then $a else (.env.AGENT // "") end')
   printf '%s' "${a:-$AGENT}"
+}
+
+# show_followups SESSION LARGEUR — les suivis : en attente (enregistrés, ou envoyés à la fin du travail),
+# puis l'historique des suivis et réponses envoyés (depuis les jobs : texte, projet, pièces jointes, issue).
+show_followups() {
+  local sid=$1 cols=$2 dir pend hist w when proj kind text att st sym files=()
+  dir=$(sdir "$sid")
+  pend=$(jq -r '[.projects // {} | to_entries[] | .key as $p | (.value.followups // [])[]
+                 | [.created, $p, (if .auto then "auto" else "saved" end), (.text | split("\n") | map(select(. != ""))[0] // "")]]
+                | sort_by(.[0])[] | @tsv | gsub("\t"; "\u001f")' "$dir/state.json")
+  [ -d "$DATA/jobs" ] && files=("$DATA"/jobs/J-*.json)
+  hist=''
+  if [ -e "${files[0]:-}" ]; then
+    hist=$(jq -rn --arg s "$sid" --arg ad "$dir/attachments/" '[inputs | select(.session == $s and ((.action // "") | IN("follow","answer")))]
+      | sort_by(.created)[]
+      | (.text // "") as $t
+      | [.created, ((.projects // []) | join(" ") | if . == "" then "—" else . end), .action,
+         ($t | split("\n") | map(select(. != ""))[0] // ""),
+         ([$t | split("\n")[] | select(startswith("- " + $ad)) | ltrimstr("- " + $ad)] | join(", ")),
+         (if .status == "done" then (if (.rc // 0) == 0 then "done" else "failed" end) else .status end),
+         (if .origin == "auto" then "auto" else "" end)]
+      | @tsv | gsub("\t"; "\u001f")' "${files[@]}")
+  fi
+  [ -n "$pend$hist" ] || return 0
+  w=$((cols - 44)); [ "$w" -ge 20 ] || w=20
+  printf '\n %s%s%s\n' "$C_B" "$(t ui.followups)" "$C_OFF"
+  if [ -n "$pend" ]; then
+    printf '   %s%s%s\n' "$C_DIM" "$(t ui.followups_pending)" "$C_OFF"
+    while IFS=$'\037' read -r when proj kind text; do
+      printf '     %s %s  %s %s%s%s %s\n' "$S_TODO" "$(fmt_when "$when")" "$(pad "$proj" 12)" "$C_DIM" "$(pad "$(if [ "$kind" = auto ]; then t ui.followup_auto; else t ui.followup_saved; fi)" 20)" "$C_OFF" "$(trunc "$text" "$w")"
+    done <<<"$pend"
+    [[ $pend != *$'\037'saved$'\037'* ]] || printf '     %s%s%s\n' "$C_DIM" "$(t hint.send_saved "$sid")" "$C_OFF"
+  fi
+  if [ -n "$hist" ]; then
+    printf '   %s%s%s\n' "$C_DIM" "$(t ui.followups_sent)" "$C_OFF"
+    while IFS=$'\037' read -r when proj kind text att st auto; do
+      case $st in done) sym="$C_OK$S_OK$C_OFF" ;; failed|stopped) sym="$C_ERR$S_ERR$C_OFF" ;; running) sym="$C_RUN$S_RUN$C_OFF" ;; *) sym=$S_TODO ;; esac
+      printf '     %s %s  %s %s%s%s %s' "$sym" "$(fmt_when "$when")" "$(pad "$proj" 12)" "$C_DIM" "$(pad "$(t "action.$kind")${auto:+ · auto}" 20)" "$C_OFF" "$(trunc "$text" "$w")"
+      [ -z "$att" ] || printf '  %s📎 %s%s' "$C_DIM" "$att" "$C_OFF"
+      printf '\n'
+    done <<<"$hist"
+  fi
 }

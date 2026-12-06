@@ -60,7 +60,7 @@ devq                                           # the dashboard
 ## The dashboard
 
 `devq` with no argument opens the real-time dashboard: what is running, what is waiting for you, what
-is done, with each session's stage timeline and a summary of the last 7 days. The `❯ ▰▰▱` logo at the
+is done (every finished session stays reachable), with each session's stage timeline and a summary of the last 7 days. The `❯ ▰▰▱` logo at the
 top is the queue itself: one solid block per running session, one light block per queued session.
 
 | Key | On the selected session | | Key | Anywhere |
@@ -72,7 +72,8 @@ top is the queue itself: one solid block per running session, one light block pe
 | `f` | ask for a follow-up, add an instruction | | `R` | repositories and local folders |
 | `v` | diff | | `D` | health (`devq doctor`) |
 | `o` | open the MR in the browser | | `?` | help |
-| `s` `x` | stop, delete | | `q` | quit (sessions keep running) |
+| `s` `x` | stop, delete | | `/` | search (finished sessions included), Esc to clear |
+| | | | `q` | quit (sessions keep running) |
 
 Only the actions possible for the selected session are shown. A card taller than the screen opens in
 `less`: mouse wheel or arrows to scroll, `/` to search, `q` to go back.
@@ -86,13 +87,22 @@ devq q "…"                   free question            devq ps | watch | ls | t
 devq new code|local|explore|ask …   non-interactive   devq run | continue | stop | rm | rerun <id>
 devq plan | answer | follow  talk with the agent      devq push | mr | converge | verify | review
 devq day [TICKETS…]          one session per ticket   devq recur ls|now|pause|resume|rm
-devq repo | verifier | daemon                         devq review-mr | hook | share
+devq repo | verifier | daemon                         devq attach <id>   take over in the terminal
+devq review-mr | hook | share
 devq init | doctor | config | update | gc | completion bash|zsh|fish
 ```
 
 `<id>`: `S-0042`, `42` or `.` (the latest). `devq help <command>` details each command and its options.
 With `--wait`, the exit code is usable in CI: 0 ok, 2 error, 3 your turn, 4 stopped.
-`devq show <id>` also shows the tokens used by the session.
+`devq show <id>` (or `⏎` on the dashboard) also shows the tokens used and the **follow-ups**: pending
+(saved, or sent when the work ends) and sent (time, project, text, attachments, outcome).
+
+**Taking over in the terminal**: `devq attach <id> [project]` opens the agent interactively in the
+session's working folder, on the same conversation (`--resume` for Claude and Copilot; Codex and Gemini
+start in the folder, without the history). The session must not be running (`devq stop <id>` first);
+forge and Jira tokens are still not passed to the agent. What you change there stays in the folder:
+commit it yourself then `devq push <id>`, or ask the agent instead with `devq follow <id> -m "…"`,
+which commits and pushes on its own.
 
 ## In the background: the daemon
 

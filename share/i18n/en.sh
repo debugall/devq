@@ -41,7 +41,7 @@ T[ui.supervision]='devq · Supervision'
 T[ui.sec_you]='YOUR TURN'
 T[ui.sec_running]='RUNNING'
 T[ui.sec_ready]='READY TO RUN'
-T[ui.sec_done]='DONE (24 h)'
+T[ui.sec_done]='DONE'
 T[ui.press_key]='Press a key to go back…'
 T[ui.projects_n]='%s projects'
 
@@ -470,7 +470,7 @@ Create
   recur [ls|now|pause|resume|rm|show]   schedules and recurrences
 
 Follow
-  watch                        full-screen real-time supervision
+  watch [-q text]              full-screen real-time supervision; / searches
   ls [--all] [--hidden] [--ready] [-q filter]
   show <id> [--answer]         session card and timeline, per project
   logs <id> [-f] [--full]      log, live with -f
@@ -551,7 +551,7 @@ T[ui.mood_ready_n]='%s ready to run'
 T[ui.mood_err_1]='one stopped on an error'
 T[ui.mood_err_n]='%s stopped on an error'
 
-T[ui.more_done]='… and %s more · devq ls --all'
+T[ui.more_done]='… and %s more · ↓ to see them'
 T[ui.row_queued]='queued, starting in a moment'
 T[ui.row_asked]='has a question for you'
 T[ui.row_plan]='plan ready to approve'
@@ -603,6 +603,16 @@ T[ui.recur_resume]='%s: resume'
 T[ui.recur_menu]='Recurrences'
 T[ui.back]='Back'
 T[ui.key_quit]='quit'
+T[ui.key_search]='search'
+T[ui.followups]='Follow-ups'
+T[ui.followups_pending]='Pending'
+T[ui.followups_sent]='Sent'
+T[ui.followup_saved]='saved'
+T[ui.followup_auto]='when work ends'
+T[hint.send_saved]='Send the saved ones: devq follow %s --send-saved'
+T[ui.search_prompt]='Search (id, title, request, project; empty = all):'
+T[ui.search_on]='Search "%s" · %s found · Esc to see everything'
+T[ui.search_none]='No session matches "%s" · Esc to see everything'
 T[ui.step_of]='step %s of %s'
 T[ui.all_steps_done]='all steps done ✔'
 T[ui.step_waits_you]='waiting for you'

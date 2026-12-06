@@ -279,6 +279,31 @@ teardown() { teardown_ws; }
   grep -l "Et maintenant" .devq/sessions/S-0001/passes/*/prompt.md | xargs grep -q "Pièces jointes de ce message"
 }
 
+@test "show : section Suivis (en attente, puis envoyés avec projet, pièces jointes et issue)" {
+  printf 'img' > maquette.png
+  "$DEVQ" new code -r app -p "Premier jet" --wait >/dev/null
+  run "$DEVQ" show S-0001
+  [[ $output != *"Suivis"* ]]                          # aucun suivi : pas de section
+  "$DEVQ" follow S-0001 -m "Plus tard, renomme la fonction" --save >/dev/null
+  run "$DEVQ" show S-0001
+  [[ $output == *"Suivis"* ]]; [[ $output == *"En attente"* ]]
+  [[ $output == *"enregistré"*"Plus tard, renomme la fonction"* ]]
+  [[ $output == *"devq follow S-0001 --send-saved"* ]]
+  "$DEVQ" follow S-0001 --send-saved >/dev/null
+  wait_status S-0001 done 20
+  "$DEVQ" follow S-0001 -m "Suis la maquette" --attach maquette.png >/dev/null
+  wait_status S-0001 done 20
+  run "$DEVQ" show S-0001
+  [[ $output != *"En attente"* ]]; [[ $output == *"Envoyés"* ]]
+  [[ $output == *"✔"*"app"*"suivi"*"Plus tard, renomme la fonction"* ]]
+  [[ $output == *"suivi"*"Suis la maquette"*"📎 maquette.png"* ]]
+  # Une question d'exploration : la suite (q <id>) apparaît aussi, sans projet.
+  "$DEVQ" q "Première question" >/dev/null
+  "$DEVQ" q S-0002 "Et ensuite ?" >/dev/null
+  run "$DEVQ" show S-0002
+  [[ $output == *"—"*"suivi"*"Et ensuite ?"* ]]
+}
+
 @test "dup, edit, export" {
   "$DEVQ" new code -r app -p "Original" -l "lib" --save >/dev/null
   run "$DEVQ" dup S-0001

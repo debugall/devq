@@ -60,7 +60,7 @@ devq                                           # le tableau de bord
 ## Le tableau de bord
 
 `devq` sans argument ouvre le tableau de bord en temps réel : ce qui tourne, ce qui t'attend, ce qui est
-fini, avec la frise des étapes de chaque session et le bilan des 7 derniers jours. Le logo `❯ ▰▰▱` en
+fini (toutes les sessions terminées restent accessibles), avec la frise des étapes de chaque session et le bilan des 7 derniers jours. Le logo `❯ ▰▰▱` en
 tête est la file elle-même : un bloc plein par session en cours, un bloc clair par session en attente.
 
 | Touche | Sur la session choisie | | Touche | Partout |
@@ -72,7 +72,8 @@ tête est la file elle-même : un bloc plein par session en cours, un bloc clair
 | `f` | demander une suite, ajouter une consigne | | `R` | dépôts et dossiers locaux |
 | `v` | diff | | `D` | santé (`devq doctor`) |
 | `o` | ouvrir la MR dans le navigateur | | `?` | aide |
-| `s` `x` | arrêter, supprimer | | `q` | quitter (les sessions continuent) |
+| `s` `x` | arrêter, supprimer | | `/` | rechercher (terminées comprises), Échap pour effacer |
+| | | | `q` | quitter (les sessions continuent) |
 
 Seules les actions possibles pour la session choisie sont affichées. Une fiche plus haute que l'écran
 s'ouvre dans `less` : molette ou flèches pour défiler, `/` pour chercher, `q` pour revenir.
@@ -86,13 +87,22 @@ devq q "…"                   question libre           devq ps | watch | ls | t
 devq new code|local|explore|ask …   non interactif    devq run | continue | stop | rm | rerun <id>
 devq plan | answer | follow  dialogue avec l'agent    devq push | mr | converge | verify | review
 devq day [TICKETS…]          une session par ticket   devq recur ls|now|pause|resume|rm
-devq repo | verifier | daemon                         devq review-mr | hook | share
+devq repo | verifier | daemon                         devq attach <id>   reprendre au terminal
+devq review-mr | hook | share
 devq init | doctor | config | update | gc | completion bash|zsh|fish
 ```
 
 `<id>` : `S-0042`, `42` ou `.` (la dernière). `devq help <commande>` détaille chaque commande et ses options.
 Avec `--wait`, le code de sortie est utilisable en CI : 0 ok, 2 erreur, 3 à toi, 4 arrêtée.
-`devq show <id>` donne aussi les jetons consommés par la session.
+`devq show <id>` (ou `⏎` au tableau de bord) donne aussi les jetons consommés et les **suivis** : en
+attente (enregistrés, ou envoyés à la fin du travail) et envoyés (heure, projet, texte, pièces jointes, issue).
+
+**Reprendre la main au terminal** : `devq attach <id> [projet]` ouvre l'agent en interactif dans le
+dossier de travail de la session, sur la même conversation (`--resume` pour Claude et Copilot ; Codex
+et Gemini s'ouvrent dans le dossier, sans l'historique). La session ne doit pas tourner (`devq stop <id>`
+d'abord) ; les jetons de la forge et de Jira ne sont toujours pas transmis à l'agent. Ce que tu modifies
+reste dans le dossier : commite toi-même puis `devq push <id>`, ou demande plutôt à l'agent avec
+`devq follow <id> -m "…"`, qui commite et pousse tout seul.
 
 ## En arrière-plan : le démon
 

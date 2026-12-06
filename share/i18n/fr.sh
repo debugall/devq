@@ -41,7 +41,7 @@ T[ui.supervision]='devq · Supervision'
 T[ui.sec_you]='À TOI'
 T[ui.sec_running]='EN COURS'
 T[ui.sec_ready]='PRÊT À LANCER'
-T[ui.sec_done]='TERMINÉ (24 h)'
+T[ui.sec_done]='TERMINÉ'
 T[ui.press_key]='Une touche pour revenir…'
 T[ui.projects_n]='%s projets'
 
@@ -470,7 +470,7 @@ Créer
   recur [ls|now|pause|resume|rm|show]   programmations et récurrences
 
 Suivre
-  watch                        supervision plein écran, en temps réel
+  watch [-q texte]             supervision plein écran, en temps réel ; / y recherche
   ls [--all] [--hidden] [--ready] [-q filtre]
   show <id> [--answer]         carte de session et frise, par projet
   logs <id> [-f] [--full]      journal, en direct avec -f
@@ -551,7 +551,7 @@ T[ui.mood_ready_n]='%s prêtes à lancer'
 T[ui.mood_err_1]='une arrêtée sur une erreur'
 T[ui.mood_err_n]='%s arrêtées sur une erreur'
 
-T[ui.more_done]='… et %s de plus · devq ls --all'
+T[ui.more_done]='… et %s de plus · ↓ pour les voir'
 T[ui.row_queued]='en file, démarre dans un instant'
 T[ui.row_asked]='a une question pour toi'
 T[ui.row_plan]='plan prêt, à valider'
@@ -603,6 +603,16 @@ T[ui.recur_resume]='%s : reprendre'
 T[ui.recur_menu]='Récurrences'
 T[ui.back]='Retour'
 T[ui.key_quit]='quitter'
+T[ui.key_search]='rechercher'
+T[ui.followups]='Suivis'
+T[ui.followups_pending]='En attente'
+T[ui.followups_sent]='Envoyés'
+T[ui.followup_saved]='enregistré'
+T[ui.followup_auto]='à la fin du travail'
+T[hint.send_saved]='Envoyer les enregistrés : devq follow %s --send-saved'
+T[ui.search_prompt]='Rechercher (identifiant, titre, demande, projet ; vide = tout) :'
+T[ui.search_on]='Recherche « %s » · %s trouvée(s) · Échap pour tout revoir'
+T[ui.search_none]='Aucune session ne correspond à « %s » · Échap pour tout revoir'
 T[ui.step_of]='étape %s sur %s'
 T[ui.all_steps_done]='toutes les étapes sont faites ✔'
 T[ui.step_waits_you]='attend ta réponse'

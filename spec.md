@@ -493,7 +493,7 @@ montre que ce qui compte, et le pied propose les gestes possibles **pour la sess
              └ Edit src/installments.js (+12 −3)
     S-0045  Audit dépendances            3 projets       en file, démarre dans un instant
 
- ✔ TERMINÉ (24 h) · 9
+ ✔ TERMINÉ · 9
     S-0041  Arrondis au centime  api-billing   terminée ✨ à l’instant ✔ Code ━ ✔ Commit ━ ✔ Push ━ ✔ MR
     S-0040  Où est la TVA ?      api-billing   répondu · 09:12        ✔ Préparation ━ ✔ Exploration ━ ✔ Réponse
      … et 3 de plus · devq ls --all
@@ -638,6 +638,15 @@ Multi-dépôts : **une frise par dépôt**, repliables ; repliées, une ligne d'
 Rafraîchie chaque seconde depuis les fichiers d'état (aucun appel réseau), sans scintillement
 (écran alterné, réécriture des seules lignes changées).
 
+La carte d'une session (`⏎`, `devq show`) a une section « Suivis » : en attente (enregistrés, ou à envoyer
+à la fin du travail, avec la commande `--send-saved`) puis envoyés (suivis et réponses : heure, projet,
+première ligne, pièces jointes, issue ✔ / ✗), tirés des jobs de la session.
+
+« TERMINÉ » liste toutes les sessions finies, les plus récentes d'abord : six affichées, les suivantes
+apparaissent quand la sélection descend jusqu'à elles. `/` recherche (identifiant, titre, demande,
+projet, sans casse) dans toutes les sections ; Échap efface la recherche ; `devq watch -q TEXTE` ouvre
+le tableau de bord déjà filtré.
+
 ```
  devq · Supervision                                 12:19:04 · ⟳ 3 en cours · ◆ 2 à toi · file: 1
  ═════════════════════════════════════════════════════════════════════════════════════════════════
@@ -654,7 +663,7 @@ Rafraîchie chaque seconde depuis les fichiers d'état (aucun appel réseau), sa
 
  ⏱ PROGRAMMÉ        S-0031  « Audit deps hebdo »    chaque lundi 07:30 → prochaine : lun. 07/12
  ▢ PRÊT À LANCER    S-0047  PROJ-1301 Export CSV     api-reports                 [⏎] lancer
- ✔ TERMINÉ (24 h)   S-0040 ✔ validée · S-0041 ✔ poussée · S-0038 ✗ erreur push (front-web)
+ ✔ TERMINÉ   S-0040 ✔ validée · S-0041 ✔ poussée · S-0038 ✗ erreur push (front-web)
  ─────────────────────────────────────────────────────────────────────────────────────────────────
   [↑↓] choisir [⏎] ouvrir [a] répondre [l] journal [f] suivi [c] continuer [s] stop [/] filtre [q]
 ```
