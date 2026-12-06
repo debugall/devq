@@ -75,8 +75,10 @@ cmd_code_wizard() {
       else warn "$(t warn.jira_unreachable "$jira" '')"; jira=''; fi
     fi
   fi
-  prompt=$(ui_text "$(t wiz.task)") || return 1
+  ui_prompt "$(t wiz.task)" || return 1
+  prompt=$UI_TEXT
   [ -n "$prompt$jira" ] || die "$(t err.need_prompt)"
+  for b in ${UI_ATTACH[@]+"${UI_ATTACH[@]}"}; do WIZ_ARGS+=(--attach "$b"); done
 
   _wiz_head "$(t wiz.code_title)" "2/5 · $(t wiz.step_projects)"
   while IFS=$'\037' read -r name _ forge def group _; do
@@ -107,8 +109,10 @@ cmd_local_wizard() {
   local prompt path b any=0
   WIZ_ARGS=()
   _wiz_head "$(t wiz.local_title)" "1/5 · $(t wiz.step_prompt)"
-  prompt=$(ui_text "$(t wiz.task)") || return 1
+  ui_prompt "$(t wiz.task)" || return 1
+  prompt=$UI_TEXT
   [ -n "$prompt" ] || die "$(t err.need_prompt)"
+  for b in ${UI_ATTACH[@]+"${UI_ATTACH[@]}"}; do WIZ_ARGS+=(--attach "$b"); done
   _wiz_head "$(t wiz.local_title)" "2/5 · $(t wiz.step_projects)"
   while :; do
     path=$(ui_input "$(t wiz.add_dir)" "$( [ "$any" = 0 ] && printf '%s' "$PWD")") || return 1

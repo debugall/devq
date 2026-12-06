@@ -28,6 +28,8 @@ T[col.projects]='Projets'
 T[col.when]='Quand'
 
 T[ui.text_hint]='(ligne vide pour finir · :e ouvre l’éditeur)'
+T[ui.text_hint_attach]='(ligne vide pour finir · :e ouvre l’éditeur · :a FICHIER ou glisser un fichier = pièce jointe)'
+T[ui.attached]='📎 joint :'
 T[ui.check_hint]='(espace : cocher · tape pour chercher · Ctrl-A : tout cocher · Entrée : valider · Échap : annuler)'
 T[ui.check_count]='%s coché(s) · %s affiché(s) sur %s'
 T[ui.check_none]='aucun résultat — Retour arrière pour corriger'
@@ -454,6 +456,7 @@ T[day.5]='ven.'
 T[day.6]='sam.'
 
 T[prompt.attachments]='Pièces jointes (à lire, chemins absolus) :'
+T[prompt.attachments_new]='Pièces jointes de ce message (à lire) :'
 T[help.main]='devq %s — usine à code IA en ligne de commande
 
 Sans argument : tableau de bord interactif.
@@ -480,6 +483,8 @@ Agir
   plan <id> [--approve|--regenerate -m …]    plan d’abord
   answer <id> [-m …]                         répondre aux questions de l’IA
   follow <id> [projet] -m … [--save|--when-done|--interrupt|--send-saved]
+  --attach FICHIER (répétable) sur new, q, follow, answer : pièce jointe (image, PDF, log…) ;
+  dans les saisies, « :a FICHIER » ou glisser un fichier dans le terminal
   push · mr · converge · verify · review · update-base · reconcile <id>
   attach <id> [projet]                       reprendre l’agent au terminal
   notify-jira · export · hide · unhide · stop · rm <id>

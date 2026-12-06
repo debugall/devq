@@ -23,6 +23,8 @@ Fonctionne avec **Claude Code**, **Copilot CLI**, **Codex** et **Gemini** · int
   (tests, lint) avant et après, diagnostic en cas d'échec, tests écrits par l'agent.
 - **Garder la main** : plan à approuver d'abord, questions de l'agent auxquelles tu réponds, consignes
   de suite en cours de route.
+- **Joindre des fichiers** (capture, PDF, log…) à une tâche, une question, une réponse ou un suivi :
+  `--attach FICHIER`, ou `:a FICHIER` / glisser un fichier dans le terminal pendant la saisie.
 - **Partir d'un ticket Jira**, ou lancer toute ta journée en une commande (une session par ticket).
 - **Programmer** une tâche cette nuit, ou la répéter chaque jour ouvré.
 - **En équipe** : review IA d'une MR publiée en commentaire, webhook « `/devq …` » sur une MR, état partagé par git.
@@ -51,6 +53,7 @@ devq code                                      # assistant : tâche → dépôts
 devq new code -r api-billing -p "Ajoute le taux de TVA réduit" --converge
 devq new explore -p "Où est calculée la TVA dans &&api-billing ?" --wait   # « &&nom » désigne un dépôt
 devq q "Différence entre rebase et merge ?"    # question libre, réponse imprimée
+devq q --attach erreur.png "Que veut dire cette erreur ?"   # avec une pièce jointe
 devq                                           # le tableau de bord
 ```
 

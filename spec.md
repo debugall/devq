@@ -81,6 +81,7 @@ notes/todos, intégrations CI (Jenkins…), multi-utilisateur synchronisé par g
 | **Exploration** (lecture seule, une réponse) | `devq explore` · `devq new explore …` ; `devq to-code <id>` la transforme en codage dans la même session d'agent |
 | **Codage sur dépôt local** (en place) | `devq local` · `devq new local …` |
 | **Question libre** (sans dépôt) | `devq q "…"` · suite du fil : `devq q <id> "…"` |
+| **Pièces jointes** (image, PDF, log…) | `--attach FICHIER` sur `new`, `q`, `follow`, `answer` ; « :a FICHIER » ou glisser un fichier dans toute saisie de tâche, question ou suivi. Recopiées dans `attachments/` de la session (nom déjà pris → `2-nom`), le dossier est donné à l'agent (`--add-dir`) |
 | **Récurrentes** | `devq recur` (liste, ▶ maintenant, pause, reprendre) · `devq new … --every …` |
 | **Supervision** + compteur « À toi » | `devq watch` (plein écran, rafraîchi) + compteur `⚑ 2` dans l'invite (§ 9.12) |
 | Ce qui tourne, d'un coup d'œil | `devq ps` / la barre d'état de `watch` |
@@ -403,6 +404,8 @@ Options de `new` (toutes ont un équivalent dans l'assistant) :
     --profile NAME                               profil d'agent (modèle, prompt système, outils, skills)
     --skill NAME (répétable)                     skill / sous-agent à utiliser
     --attach FILE (répétable)                    pièce jointe (image, PDF, docx…) transmise à l'agent
+                                                 (aussi sur q, follow, answer ; dans les saisies de texte :
+                                                 « :a FICHIER » ou un fichier glissé dans le terminal)
     --only-if-commits                            (récurrence) sauter l'échéance si la base n'a pas bougé
     --keep N                                     (récurrence) garder les N dernières sessions
     --at "2026-12-05 22:00"                      programmer

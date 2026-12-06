@@ -141,14 +141,38 @@ prompt_extras() {
   cat "$f"
   n=$(session_get "$sid" '(.attachments // []) | length')
   [ "$n" -gt 0 ] || return 0
-  dir=$(sdir "$sid")/attachments
-  if [ ! -d "$dir" ]; then
-    mkdir -p "$dir"
-    while IFS= read -r a; do [ ! -f "$a" ] || cp "$a" "$dir/"; done < <(session_get "$sid" '.attachments[]')
-  fi
+  dir=$(attach_dir "$sid")
   PROMPT_ATTACH_DIR=$dir
   printf '\n%s\n' "$(t prompt.attachments)"
   for a in "$dir"/*; do [ ! -e "$a" ] || printf -- '- %s\n' "$a"; done
+}
+
+# attach_dir SESSION — le dossier des pièces jointes, créé au premier besoin avec celles de la création.
+attach_dir() {
+  local dir a
+  dir=$(sdir "$1")/attachments
+  if [ ! -d "$dir" ]; then
+    mkdir -p "$dir"
+    while IFS= read -r a; do [ ! -f "$a" ] || cp "$a" "$dir/"; done < <(session_get "$1" '(.attachments // [])[]')
+  fi
+  printf '%s' "$dir"
+}
+
+# attach_note SESSION FICHIER… — pièces jointes d'un suivi ou d'une réponse : recopiées dans la session
+# (un nom déjà pris reçoit un préfixe 2-, 3-…), ajoutées à la liste (l'agent reçoit le dossier) ; imprime
+# le paragraphe à joindre au message.
+attach_note() {
+  local sid=$1 dir a f n; shift
+  [ $# -gt 0 ] || return 0
+  dir=$(attach_dir "$sid")
+  printf '\n\n%s\n' "$(t prompt.attachments_new)"
+  for a; do
+    f=$dir/$(basename "$a"); n=1
+    while [ -e "$f" ]; do n=$((n + 1)); f=$dir/$n-$(basename "$a"); done
+    cp "$a" "$f"
+    with_lock "s-$sid" json_update "$(sdir "$sid")/session.json" '.attachments = ((.attachments // []) + [$a])' --arg a "$a"
+    printf -- '- %s\n' "$f"
+  done
 }
 
 # prompt_build TYPE clé valeur… — rend le gabarit dans un fichier temporaire, imprime son chemin.

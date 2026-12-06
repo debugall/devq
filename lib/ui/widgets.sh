@@ -60,9 +60,12 @@ editor_run() {
 }
 
 # ui_text LIBELLÉ — texte sur plusieurs lignes : une ligne vide termine, « :e » ouvre $EDITOR.
+# Avec UI_ATTACH_FILE (voir ui_prompt) : « :a FICHIER » ou un fichier glissé dans le terminal (la ligne
+# n'est alors qu'un chemin existant) devient une pièce jointe, écrite dans ce fichier.
 ui_text() {
-  local label=$1 line text='' tmp
-  printf '%s%s%s %s%s%s\n' "$C_B" "$label" "$C_OFF" "$C_DIM" "$(t ui.text_hint)" "$C_OFF" > "$UI_TTY"
+  local label=$1 line text='' tmp a hint
+  hint=$(t ui.text_hint); [ -z "${UI_ATTACH_FILE:-}" ] || hint=$(t ui.text_hint_attach)
+  printf '%s%s%s %s%s%s\n' "$C_B" "$label" "$C_OFF" "$C_DIM" "$hint" "$C_OFF" > "$UI_TTY"
   while :; do
     printf '%s%s%s ' "$C_DIM" "$S_PTR" "$C_OFF" > "$UI_TTY"
     IFS= read -r -e line < "$UI_TTY" || return 1
@@ -74,10 +77,43 @@ ui_text() {
       text=$(cat "$tmp"); rm -f "$tmp"
       break
     fi
+    if [ -n "${UI_ATTACH_FILE:-}" ] && [ -n "$line" ]; then
+      a=$(attach_path "${line#:a }")
+      if [ -f "$a" ]; then
+        printf '%s\n' "$a" >> "$UI_ATTACH_FILE"
+        printf '  %s%s %s%s\n' "$C_DIM" "$(t ui.attached)" "$(basename "$a")" "$C_OFF" > "$UI_TTY"
+        continue
+      elif [[ $line == ':a '* ]]; then
+        printf '  %s\n' "$(t err.no_file "$a")" > "$UI_TTY"; continue
+      fi
+    fi
     [ -n "$line" ] || break
     text+=${text:+$'\n'}$line
   done
   printf '%s' "$text"
+}
+
+# ui_prompt LIBELLÉ — ui_text qui accepte les pièces jointes : le texte dans UI_TEXT, les chemins
+# absolus des pièces jointes dans UI_ATTACH.
+UI_TEXT='' UI_ATTACH=()
+ui_prompt() {
+  local f rc=0
+  UI_TEXT='' UI_ATTACH=()
+  f=$(mktemp "${TMPDIR:-/tmp}/devq-attach.XXXXXX")
+  UI_TEXT=$(UI_ATTACH_FILE=$f ui_text "$1") || rc=$?
+  mapfile -t UI_ATTACH < "$f"; rm -f "$f"
+  return "$rc"
+}
+
+# attach_path CHEMIN — chemin tapé ou glissé dans le terminal : blancs autour, guillemets, « \ »
+# d'échappement et ~ retirés ; rendu absolu quand le fichier existe.
+attach_path() {
+  local p=$1
+  p=${p#"${p%%[![:space:]]*}"}; p=${p%"${p##*[![:space:]]}"}
+  case $p in \'*\') p=${p:1:${#p}-2} ;; \"*\") p=${p:1:${#p}-2} ;; *) p=$(printf '%s' "$p" | sed 's/\\\(.\)/\1/g') ;; esac
+  p=${p/#\~/$HOME}
+  if [ -f "$p" ]; then p=$(cd "$(dirname "$p")" && pwd)/$(basename "$p"); fi
+  printf '%s' "$p"
 }
 
 # ui_confirm QUESTION [o|n] — 0 = oui.

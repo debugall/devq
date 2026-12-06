@@ -232,6 +232,53 @@ teardown() { teardown_ws; }
   wait_status S-0001 answered 20
 }
 
+@test "pièces jointes : follow, answer et q (--attach), recopiées dans la session et données à l'agent" {
+  export FAKE_ARGS_FILE=$WSDIR/args
+  printf 'capture' > capture.png; mkdir -p autre; printf 'autre' > autre/capture.png; printf 'log' > "trace erreur.log"
+  "$DEVQ" new code -r app -p "Premier jet" --wait >/dev/null
+  "$DEVQ" follow S-0001 -m "Vois la capture" --attach capture.png --attach autre/capture.png
+  wait_status S-0001 done 20
+  p=.devq/sessions/S-0001/passes/002-follow-app/prompt.md
+  grep -q "Pièces jointes de ce message" "$p"
+  grep -q "attachments/capture.png" "$p"; grep -q "attachments/2-capture.png" "$p"   # même nom : préfixé
+  [ "$(cat .devq/sessions/S-0001/attachments/2-capture.png)" = autre ]
+  grep -qx -- "--add-dir" args
+  run "$DEVQ" follow S-0001 -m x --attach absent.png
+  [ "$status" -ne 0 ]
+  # answer -m --attach
+  script "code ask"
+  "$DEVQ" new code -r app -p "Questions" --wait >/dev/null || true
+  "$DEVQ" answer S-0002 -m "payment, 8 s" --attach "trace erreur.log"
+  wait_status S-0002 done 20
+  grep -q "attachments/trace erreur.log" .devq/sessions/S-0002/passes/002-answer-app/prompt.md
+  # q --attach, puis q <id> --attach (la suite garde le fil)
+  "$DEVQ" q --attach capture.png "Que montre cette image ?" >/dev/null
+  grep -q "attachments/capture.png" .devq/sessions/S-0003/passes/*/prompt.md
+  "$DEVQ" q S-0003 --attach "trace erreur.log" "Et ce log ?" >/dev/null
+  wait_status S-0003 answered 20
+  [ "$(ls .devq/sessions/S-0003/attachments | wc -l | tr -d ' ')" = 2 ]
+  grep -l "Et ce log" .devq/sessions/S-0003/passes/*/prompt.md | xargs grep -q "trace erreur.log"
+}
+
+@test "pièces jointes au clavier : « :a FICHIER », fichier glissé (guillemets, espaces échappés), absent signalé" {
+  command -v python3 >/dev/null || skip "python3 absent"
+  printf 'log' > "trace erreur.log"; printf 'img' > capture.png
+  PTY=$BATS_TEST_DIRNAME/helpers/pty-drive
+  "$PTY" 0.4 "$DEVQ" q -- 'Que disent ces fichiers ?\r' "'$WSDIR/trace erreur.log' \r" ':a capture.png\r' ':a absent.txt\r' '\r' > out.txt
+  wait_status S-0001 answered 20
+  grep -q "📎 joint : trace erreur.log" out.txt; grep -q "📎 joint : capture.png" out.txt
+  grep -q "Fichier introuvable : absent.txt" out.txt
+  p=$(ls .devq/sessions/S-0001/passes/*/prompt.md | head -1)
+  grep -q "attachments/trace erreur.log" "$p"; grep -q "attachments/capture.png" "$p"
+  ! grep -q "absent.txt" "$p"
+  [ "$(jq -r .prompt .devq/sessions/S-0001/session.json)" = "Que disent ces fichiers ?" ]
+  # Suivi au clavier (touche f du tableau de bord) : chemin échappé à la façon du glisser-déposer.
+  "$PTY" 0.4 "$DEVQ" follow S-0001 -- 'Et maintenant ?\r' "${WSDIR// /\\ }/trace\\ erreur.log\r" '\r' > out2.txt
+  wait_status S-0001 answered 20
+  grep -q "📎 joint : trace erreur.log" out2.txt
+  grep -l "Et maintenant" .devq/sessions/S-0001/passes/*/prompt.md | xargs grep -q "Pièces jointes de ce message"
+}
+
 @test "dup, edit, export" {
   "$DEVQ" new code -r app -p "Original" -l "lib" --save >/dev/null
   run "$DEVQ" dup S-0001

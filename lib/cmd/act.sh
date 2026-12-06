@@ -19,10 +19,11 @@ _projects_arg() {
 
 # _parse_sp ARGS… — fixe SID, PROJ (2e argument positionnel), MSG (-m), REST (options restantes).
 _parse_sp() {
-  SID=''; PROJ=''; MSG=''; REST=()
+  SID=''; PROJ=''; MSG=''; REST=(); ATTACH=()
   while [ $# -gt 0 ]; do
     case $1 in
       -m|--message) MSG=${2?}; shift ;;
+      --attach) ATTACH+=("$(attach_path "${2?}")"); [ -f "${ATTACH[${#ATTACH[@]}-1]}" ] || die "$(t err.no_file "$2")"; shift ;;
       -*) REST+=("$1") ;;
       *) if [ -z "$SID" ]; then SID=$(sid_resolve "$1"); elif [ -z "$PROJ" ]; then PROJ=$1; else MSG+=${MSG:+ }$1; fi ;;
     esac
@@ -124,7 +125,7 @@ cmd_answer() {
   q=$(state_get "$SID" ".projects[\"$p\"].questions")
   n=$(jq length <<<"$q")
   if [ -n "$MSG" ]; then
-    _enqueue_msg "$SID" answer "$MSG" "$p"; return
+    _enqueue_msg "$SID" answer "$MSG$(attach_note "$SID" ${ATTACH[@]+"${ATTACH[@]}"})" "$p"; return
   fi
   printf '\n %s%s · %s · %s%s\n' "$C_B" "$(t ui.ai_question)" "$SID" "$p" "$C_OFF"; hr
   if ! is_tty; then
@@ -144,7 +145,7 @@ cmd_answer() {
     fi
     all+="- $qtext"$'\n'"  → $ans"$'\n'
   done
-  _enqueue_msg "$SID" answer "$all" "$p"
+  _enqueue_msg "$SID" answer "$all$(attach_note "$SID" ${ATTACH[@]+"${ATTACH[@]}"})" "$p"
 }
 
 # --- follow ----------------------------------------------------------------------------------------
@@ -153,9 +154,10 @@ cmd_follow() {
   local p projs text id jid choice
   _parse_sp "$@"
   if ! _is_work "$SID"; then
-    [ -n "$MSG" ] || { is_tty && MSG=$(ui_text "$(t wiz.followup)"); } || die "$(t err.need_prompt)"
+    if [ -z "$MSG" ] && is_tty; then ui_prompt "$(t wiz.followup)" || return 1; MSG=$UI_TEXT; ATTACH+=(${UI_ATTACH[@]+"${UI_ATTACH[@]}"}); fi
     [ -n "$MSG" ] || die "$(t err.need_prompt)"
-    explore_follow "$SID" "$MSG"; return
+    _need_idle "$SID"
+    explore_follow "$SID" "$MSG$(attach_note "$SID" ${ATTACH[@]+"${ATTACH[@]}"})"; return
   fi
   projs=$(_projects_arg "$SID" "$PROJ" | tr '\n' ' ')
   if _has --send-saved; then
@@ -174,13 +176,15 @@ cmd_follow() {
   if [ -z "$MSG" ]; then
     is_tty || die "$(t err.need_prompt)"
     printf '\n %s%s · %s%s  %s\n' "$C_B" "$(t ui.followup)" "$SID" "$C_OFF" "$(status_text "$(cat "$(sdir "$SID")/state.json")")"; hr
-    MSG=$(ui_text '›') || return 1
+    ui_prompt '›' || return 1
+    MSG=$UI_TEXT; ATTACH+=(${UI_ATTACH[@]+"${UI_ATTACH[@]}"})
     [ -n "$MSG" ] || return 1
     if _busy "$SID" && ! _has --save && ! _has --when-done && ! _has --interrupt; then
       choice=$(ui_menu '' "$(t follow.queue)" "$(t follow.save)" "$(t follow.when_done)" "$(t follow.interrupt)") || return 1
       case $choice in 1) REST+=(--save) ;; 2) REST+=(--when-done) ;; 3) REST+=(--interrupt) ;; esac
     fi
   fi
+  MSG+=$(attach_note "$SID" ${ATTACH[@]+"${ATTACH[@]}"})
   if _has --save || { _has --when-done && _busy "$SID"; }; then
     local auto=false; ! _has --when-done || auto=true
     for p in $projs; do

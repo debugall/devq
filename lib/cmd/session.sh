@@ -55,24 +55,33 @@ session_exit_code() {
 # devq q "question" [--bg] — question libre : lancée et suivie, puis la réponse.
 cmd_q() {
   local bg=0 prompt='' a sid=''
-  local -a pass=()
+  local -a pass=() att=()
   # devq q <id> "suite…" : même fil, même session d'agent.
   if [ $# -ge 2 ] && [[ $1 =~ ^([Ss]-?)?[0-9]+$|^\.$ ]]; then sid=$(sid_resolve "$1"); shift; fi
-  for a in "$@"; do
+  while [ $# -gt 0 ]; do
+    a=$1
     case $a in
       --bg) bg=1 ;;
       --agent=*|--model=*) pass+=("${a%%=*}" "${a#*=}") ;;
+      --attach) att+=("$(attach_path "${2?}")"); [ -f "${att[${#att[@]}-1]}" ] || die "$(t err.no_file "$2")"; shift ;;
       -h|--help) cmd_help q; return 0 ;;
       *) prompt+=${prompt:+ }$a ;;
     esac
+    shift
   done
   if [ -z "$prompt" ]; then
     is_tty || die "$(t err.need_prompt)"
-    prompt=$(ui_text "$(t wiz.question)") || return 1
+    ui_prompt "$(t wiz.question)" || return 1
+    prompt=$UI_TEXT; att+=(${UI_ATTACH[@]+"${UI_ATTACH[@]}"})
     [ -n "$prompt" ] || return 1
   fi
-  if [ -n "$sid" ]; then explore_follow "$sid" "$prompt" >/dev/null
-  else sid=$(cmd_new ask -p "$prompt" ${pass[@]+"${pass[@]}"} --json | jq -r .id); fi
+  if [ -n "$sid" ]; then
+    _need_idle "$sid"
+    explore_follow "$sid" "$prompt$(attach_note "$sid" ${att[@]+"${att[@]}"})" >/dev/null
+  else
+    for a in ${att[@]+"${att[@]}"}; do pass+=(--attach "$a"); done
+    sid=$(cmd_new ask -p "$prompt" ${pass[@]+"${pass[@]}"} --json | jq -r .id)
+  fi
   if [ "$bg" = 1 ]; then ok "$(t msg.launched "$sid")"; say "  $(t msg.follow_hint "$sid" "$sid")"; return 0; fi
   say "$C_DIM$sid · $(t msg.ctrl_c_bg)$C_OFF"
   cmd_logs "$sid" -f --quiet
@@ -89,8 +98,10 @@ cmd_explore_wizard() {
   local prompt label sel idx path choice cmdline
   local -a names=() items=() args=()
   printf '\n%s%s%s\n' "$C_B" "$(t wiz.explore_title)" "$C_OFF"; hr 60
-  prompt=$(ui_text "$(t wiz.question)") || return 1
+  ui_prompt "$(t wiz.question)" || return 1
+  prompt=$UI_TEXT
   [ -n "$prompt" ] || die "$(t err.need_prompt)"
+  for path in ${UI_ATTACH[@]+"${UI_ATTACH[@]}"}; do args+=(--attach "$path"); done
 
   while IFS=$'\037' read -r name _ forge _ group _; do
     names+=("$name"); items+=("$(pad "$name" 28) $C_DIM${group:-—} · ${forge:-?}$C_OFF")

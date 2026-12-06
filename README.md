@@ -23,6 +23,8 @@ Works with **Claude Code**, **Copilot CLI**, **Codex** and **Gemini** · English
   (tests, lint) before and after, diagnosis on failure, tests written by the agent.
 - **Stay in control**: approve a plan first, answer the agent's questions, add follow-up instructions
   along the way.
+- **Attach files** (screenshot, PDF, log…) to a task, a question, an answer or a follow-up:
+  `--attach FILE`, or `:a FILE` / drop a file into the terminal while typing.
 - **Start from a Jira ticket**, or launch your whole day with one command (one session per ticket).
 - **Schedule** a task for tonight, or repeat it every working day.
 - **As a team**: AI review of an MR posted as a comment, "`/devq …`" webhook on an MR, state shared through git.
@@ -51,6 +53,7 @@ devq code                                      # wizard: task → repositories �
 devq new code -r api-billing -p "Add the reduced VAT rate" --converge
 devq new explore -p "Where is VAT computed in &&api-billing?" --wait   # "&&name" refers to a repository
 devq q "Difference between rebase and merge?"  # free question, answer printed
+devq q --attach error.png "What does this error mean?"   # with an attachment
 devq                                           # the dashboard
 ```
 

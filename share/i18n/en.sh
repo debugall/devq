@@ -28,6 +28,8 @@ T[col.projects]='Projects'
 T[col.when]='When'
 
 T[ui.text_hint]='(empty line to finish · :e opens the editor)'
+T[ui.text_hint_attach]='(empty line to finish · :e opens the editor · :a FILE or drop a file = attachment)'
+T[ui.attached]='📎 attached:'
 T[ui.check_hint]='(space: tick · type to search · Ctrl-A: tick all · Enter: confirm · Esc: cancel)'
 T[ui.check_count]='%s ticked · %s shown of %s'
 T[ui.check_none]='no match — Backspace to fix'
@@ -454,6 +456,7 @@ T[day.5]='Fri'
 T[day.6]='Sat'
 
 T[prompt.attachments]='Attachments (read them, absolute paths):'
+T[prompt.attachments_new]='Attachments for this message (read them):'
 T[help.main]='devq %s — AI coding factory on the command line
 
 No argument: interactive dashboard.
@@ -480,6 +483,8 @@ Act
   plan <id> [--approve|--regenerate -m …]    plan first
   answer <id> [-m …]                         answer the AI questions
   follow <id> [project] -m … [--save|--when-done|--interrupt|--send-saved]
+  --attach FILE (repeatable) on new, q, follow, answer: attachment (image, PDF, log…);
+  in text prompts, ":a FILE" or drop a file into the terminal
   push · mr · converge · verify · review · update-base · reconcile <id>
   attach <id> [project]                      resume the agent in the terminal
   notify-jira · export · hide · unhide · stop · rm <id>
