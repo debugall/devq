@@ -49,7 +49,7 @@ load_lib() {
   DEVQ_BIN=$DEVQ
   # shellcheck source=/dev/null
   . "$DEVQ_ROOT/lib/load.sh"
-  i18n_load; term_init
+  DEVQ_LANG=${DEVQ_LANG:-fr} i18n_load; term_init   # français, quelle que soit la locale de la machine
 }
 
 # mk_remote NOM [forge] [projet] — dépôt distant (nu) avec main (README.md, src/main.txt) et dev, déclaré.
