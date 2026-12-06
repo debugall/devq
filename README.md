@@ -144,11 +144,16 @@ default = develop          # starting branch; empty = the remote's default
 group   = finance
 ```
 
-**Prompts**: each pass (code, review, fix, plan, tests, diag, explore…) starts from a prompt shipped in
-`share/prompts/`. `devq config prompt review` copies one into `devq.d/prompts/` and opens it; `--print`
-shows the prompt actually used, `--reset` goes back to the shipped one. The first-line marker
-(`[devq:review]`) and `{{nonce}}` must stay; the review must end with "Overall score: X/10"
-("Note globale : X/10" in French), which convergence reads. `config prompt` checks all this after editing.
+**Prompts**: each pass (code, review, fix, plan, tests, diag, explore…) is a **frame** owned by devq
+(`share/prompts/`: the `[devq:…]` marker, data fenced with a nonce, the blocks and lines devq reads back,
+such as the review's "Overall score: X/10") plus **instructions** that you can customise.
+`devq config prompt review` copies the shipped instructions into `devq.d/prompts/` and opens them: write
+anything there (role, criteria, report format, tone; `{{task}}`, `{{branch}}`, `{{base}}`… are available),
+nothing can break the frame, and the frame keeps following devq updates. `--print` shows the assembled
+prompt, `--reset` goes back to the shipped instructions. The default review is a detailed report
+(findings by severity with file:line and a fix, strengths, calibrated score, merge checklist).
+A customisation in the old format (a full prompt starting with `[devq:…]`) is still used as is;
+`devq doctor` flags it.
 
 ## Security and safeguards
 

@@ -11,7 +11,7 @@ teardown() { teardown_ws; }
   git clone -q remotes/app.git other && git -C other checkout -qb feature/x && echo x > other/x.txt
   git -C other add -A && git -C other commit -qm x && git -C other push -q origin feature/x
   mkdir -p forge/mr/grp_app
-  jq -n '{iid: 1, title: "X", source_branch: "feature/x", target_branch: "main", state: "opened", draft: false, web_url: "https://gitlab.test/grp/app/-/merge_requests/1"}' > forge/mr/grp_app/1.json
+  jq -n '{iid: 1, title: "Ajoute X", description: "Pour le client Y.", source_branch: "feature/x", target_branch: "main", state: "opened", draft: false, web_url: "https://gitlab.test/grp/app/-/merge_requests/1"}' > forge/mr/grp_app/1.json
   script "review score 7"
   run "$DEVQ" review-mr app 1 --post --wait
   [ "$status" -eq 0 ]
@@ -20,6 +20,11 @@ teardown() { teardown_ws; }
   [ "$(pstate S-0001 app '.scores | join(",")')" = 7 ]
   grep -q "Note globale : 7/10" forge/notes.log
   grep -q "x.txt" .devq/sessions/S-0001/passes/001-review-app/prompt.md
+  # Titre et description de la MR : hors de la tâche, dans un bloc DATA encadré par le nonce.
+  rp=.devq/sessions/S-0001/passes/001-review-app/prompt.md
+  ! jq -r .prompt .devq/sessions/S-0001/session.json | grep -q "Pour le client Y."
+  awk '/^Titre et description de la MR/{f=1} f' "$rp" | sed -n 2p | grep -q '^<<<DATA [0-9a-f]\{10\}$'
+  awk '/^Titre et description de la MR/{f=1} f' "$rp" | grep -q "Pour le client Y."
   [ "$(git --git-dir=remotes/app.git rev-parse feature/x)" = "$(git -C other rev-parse HEAD)" ]   # rien poussé
   run "$DEVQ" review-mr app
   [ "$status" -ne 0 ]

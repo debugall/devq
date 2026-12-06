@@ -1,7 +1,7 @@
 [devq:diag]
-Verifier "{{verifier}}" fails twice on your branch ({{project}}, {{branch}}) while it passes on the base. Find the cause.
-- If it is the branch code: fix it in this repository (never in the tests repository), no commit, no push.
-- Otherwise (base, environment, flaky test): change nothing.
+Verifier "{{verifier}}" fails twice on your branch ({{project}}, {{branch}}) while it passes on the base.
+{{instructions}}
+If you fix something: in this repository only (never in the tests repository), no commit, no push.
 {{skill}}
 You MUST end with this block:
 <<<DIAGNOSTIC {{nonce}}

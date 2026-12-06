@@ -12,8 +12,11 @@ cmd_review_mr() {
   forge_select "${res%%$'\t'*}" "${res#*$'\t'}"
   forge_ready || exit 2
   mr=$(forge_mr_get "$iid") || die "$(t err.mr "!$iid")"
+  # Titre et description de la MR : écrits par son auteur, jamais dans la tâche. Gardés à part, la review
+  # les reçoit encadrés comme des données (voir _review_pass).
   def=$(jq -nc --arg r "$repo" --argjson mr "$mr" --argjson post "$post" --argjson env "$(env_overrides_json)" '
     {flavor: "code", review_only: true, prompt: ("Review MR !" + ($mr.iid | tostring) + " (" + $mr.source + " → " + $mr.target + ")"),
+     mr_title: ($mr.title // ""), mr_description: ($mr.description // "" | .[0:4000]),
      label: ("review !" + ($mr.iid | tostring)), agent: "", model: "", env: $env, context_repos: [],
      projects: [{name: $r, kind: "repo", branch: $mr.source, base: $mr.target}],
      options: {post_review: $post, push: false, mr: false, questions: false}}')

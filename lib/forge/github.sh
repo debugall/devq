@@ -18,6 +18,7 @@ github_api() {
 
 _gh_norm() {
   jq -c '{iid: .number, url: .html_url, draft: (.draft // false), target: .base.ref, source: .head.ref, node_id,
+          title: (.title // ""), description: (.body // ""),
           state: (if .merged_at then "merged" elif .state == "open" then "opened" else "closed" end)}'
 }
 

@@ -1,7 +1,7 @@
 [devq:diag]
-Le vérificateur « {{verifier}} » échoue deux fois sur ta branche ({{project}}, {{branch}}) alors qu'il passe sur la base. Trouve la cause.
-- Si c'est le code de la branche : corrige-le dans ce dépôt (jamais dans le dépôt de tests), sans commit ni push.
-- Sinon (base, environnement, test instable) : ne modifie rien.
+Le vérificateur « {{verifier}} » échoue deux fois sur ta branche ({{project}}, {{branch}}) alors qu'il passe sur la base.
+{{instructions}}
+Si tu corriges : dans ce dépôt seulement (jamais dans le dépôt de tests), sans commit ni push.
 {{skill}}
 Termine OBLIGATOIREMENT par ce bloc :
 <<<DIAGNOSTIC {{nonce}}

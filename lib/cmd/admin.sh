@@ -99,11 +99,12 @@ cmd_config() {
   esac
 }
 
-# devq config prompt                 liste les prompts : livré ou personnalisé (et où)
-# devq config prompt NOM             copie le prompt livré dans devq.d/prompts/ (s'il n'y est pas) et l'ouvre
-# devq config prompt NOM --print     affiche le prompt utilisé, et d'où il vient
-# devq config prompt NOM --reset     revient au prompt livré (la version personnalisée est gardée en .bak)
+# devq config prompt                 liste les prompts : consignes livrées ou personnalisées (et où)
+# devq config prompt NOM             copie les consignes livrées dans devq.d/prompts/ (si absentes) et les ouvre
+# devq config prompt NOM --print     affiche le prompt assemblé (cadre + consignes), et d'où viennent les consignes
+# devq config prompt NOM --reset     revient aux consignes livrées (la version personnalisée est gardée en .bak)
 # NOM = review, code, fix, plan, tests, diag, explore… ou standing (consignes permanentes, dans tous les prompts).
+# Seules les consignes se personnalisent : le cadre (repère, données encadrées, blocs relus par devq) est livré.
 _config_prompt() {
   local name='' action=edit a f shipped dir=$WS/devq.d/prompts
   for a in "$@"; do
@@ -115,9 +116,8 @@ _config_prompt() {
     esac
   done
   if [ -z "$name" ]; then
-    for f in "$DEVQ_ROOT"/share/prompts/*."$I18N_LANG".md; do
-      a=$(basename "$f" ".$I18N_LANG.md")
-      _prompt_status "$a"
+    for f in "$DEVQ_ROOT"/share/prompts/instructions/*."$I18N_LANG".md; do
+      _prompt_status "$(basename "$f" ".$I18N_LANG.md")"
     done
     _prompt_status standing
     printf '\n%s%s%s\n' "$C_DIM" "$(t msg.prompt_hint)" "$C_OFF"
@@ -136,14 +136,13 @@ _config_prompt() {
     esac
     return 0
   fi
-  shipped=$DEVQ_ROOT/share/prompts/$name.$I18N_LANG.md
-  [ -f "$shipped" ] || shipped=$DEVQ_ROOT/share/prompts/$name.fr.md
-  [ -f "$shipped" ] || die "$(t err.prompt_unknown "$name" "$(cd "$DEVQ_ROOT/share/prompts" && ls -- *.fr.md | sed 's/\.fr\.md$//' | tr '\n' ' ')")"
-  f=$(_prompt_custom "$name")
+  shipped=$(_prompt_shipped instructions/ "$name")
+  [ -n "$shipped" ] || die "$(t err.prompt_unknown "$name" "$(cd "$DEVQ_ROOT/share/prompts/instructions" && ls -- *.fr.md | sed 's/\.fr\.md$//' | tr '\n' ' ')")"
+  f=$(prompt_custom "$name")
   case $action in
     print)
-      printf '%s# %s%s\n' "$C_DIM" "${f:-$shipped}" "$C_OFF" >&2
-      cat "${f:-$shipped}" ;;
+      printf '%s# %s%s\n' "$C_DIM" "$(t msg.prompt_from "${f:-$shipped}")" "$C_OFF" >&2
+      prompt_template "$name" ;;
     reset)
       if [ -z "$f" ]; then info "$(t msg.prompt_already_shipped "$name")"; return 0; fi
       mv -f "$f" "$f.bak"
@@ -156,24 +155,18 @@ _config_prompt() {
         info "$(t msg.prompt_copied "${f#"$WS"/}")"
       fi
       editor_run "$f"
-      _prompt_check "$name" "$f" "$shipped"
+      _prompt_check "$name" "$f"
       ok "$(t msg.prompt_saved "${f#"$WS"/}")" ;;
   esac
-}
-
-# _prompt_custom NOM — chemin de la version personnalisée de l'espace (vide si aucune).
-_prompt_custom() {
-  local f
-  for f in "$WS/devq.d/prompts/$1.$I18N_LANG.md" "$WS/devq.d/prompts/$1.md"; do
-    [ ! -f "$f" ] || { printf '%s' "$f"; return 0; }
-  done
 }
 
 _prompt_status() {
   local name=$1 f
   if [ "$name" = standing ]; then f=$WS/devq.d/standing.md; [ -f "$f" ] || f=''
-  else f=$(_prompt_custom "$name"); fi
-  if [ -n "$f" ]; then
+  else f=$(prompt_custom "$name"); fi
+  if [ -n "$f" ] && [ "$name" != standing ] && prompt_is_legacy "$f"; then
+    printf '  %s%s%s %s %s%s%s\n' "$C_WARN" "$S_WARN" "$C_OFF" "$(pad "$name" 16)" "$C_WARN" "$(t msg.prompt_legacy "${f#"$WS"/}")" "$C_OFF"
+  elif [ -n "$f" ]; then
     printf '  %s%s%s %s %s%s%s\n' "$C_OK" "$S_EDIT" "$C_OFF" "$(pad "$name" 16)" "$C_B" "$(t msg.prompt_custom "${f#"$WS"/}")" "$C_OFF"
   else
     local what=msg.prompt_shipped; [ "$name" != standing ] || what=msg.prompt_none
@@ -181,16 +174,23 @@ _prompt_status() {
   fi
 }
 
-# _prompt_check NOM FICHIER LIVRÉ — avertit si la version personnalisée a perdu ce dont devq a besoin.
+# _prompt_check NOM FICHIER — après édition. Des consignes : seul un fichier vide est signalé (le cadre
+# garantit le reste). Une ancienne copie complète : ce qu'elle a perdu du cadre, et le conseil de la convertir.
 _prompt_check() {
-  local name=$1 f=$2 shipped=$3 v marker
-  marker=$(grep -m1 -oE '^\[devq:[a-z-]+\]' "$shipped" || true)
+  local name=$1 f=$2 frame v marker
+  if ! prompt_is_legacy "$f"; then
+    grep -q '[^[:space:]]' "$f" || warn "$(t warn.prompt_empty)"
+    return 0
+  fi
+  warn "$(t warn.prompt_legacy "${f#"$WS"/}")"
+  frame=$(_prompt_shipped '' "$name")
+  marker=$(grep -m1 -oE '^\[devq:[a-z-]+\]' "$frame" || true)
   if [ -n "$marker" ] && ! grep -qF "$marker" "$f"; then warn "$(t warn.prompt_marker "$marker")"; fi
   while IFS= read -r v; do
-    [ "$v" != '{{standing}}' ] || continue
+    case $v in '{{standing}}'|'{{instructions}}') continue ;; esac
     grep -qF "$v" "$f" && continue
     if [ "$v" = '{{nonce}}' ]; then warn "$(t warn.prompt_nonce)"; else warn "$(t warn.prompt_var "$v")"; fi
-  done < <(grep -oE '\{\{[a-z_]+\}\}' "$shipped" | sort -u)
+  done < <(grep -oE '\{\{[a-z_]+\}\}' "$frame" | sort -u)
   if [ "$name" = review ] && ! grep -qE 'Note globale|Overall score' "$f"; then warn "$(t warn.prompt_score)"; fi
 }
 
@@ -224,6 +224,12 @@ cmd_doctor() {
   else
     _doc warn "$(t doc.no_env)"
   fi
+  # Anciennes personnalisations de prompt (copies complètes) : elles ne suivent plus le cadre de devq.
+  local pf
+  for pf in "$WS"/devq.d/prompts/*.md; do
+    [ -f "$pf" ] && prompt_is_legacy "$pf" || continue
+    _doc warn "$(t warn.prompt_legacy "${pf#"$WS"/}")"
+  done
   if v=$(agent_version "$AGENT"); then _doc ok "$(t doc.agent "$AGENT" "$v")${AGENT_MODEL:+ · $AGENT_MODEL}"
   else _doc fail "$(t doc.no_agent "$AGENT" "$(agent_bin "$AGENT")")"; fi
   _doc_forge GitLab "${GITLAB_URL:-}" "${GITLAB_TOKEN:-}" '/api/v4/user' 'PRIVATE-TOKEN'

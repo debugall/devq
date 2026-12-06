@@ -1,0 +1,1 @@
+Réponds à la question ci-dessous en t'appuyant sur le code des projets listés. Cite les fichiers qui fondent ta réponse (chemin:ligne). Si la question est ambiguë, dis quelles hypothèses tu retiens. Réponds en Markdown, en français.

@@ -144,11 +144,16 @@ default = develop          # branche de départ ; vide = celle du distant
 group   = finance
 ```
 
-**Prompts** : chaque passe (code, review, fix, plan, tests, diag, explore…) part d'un prompt livré dans
-`share/prompts/`. `devq config prompt review` en copie un dans `devq.d/prompts/` et l'ouvre ; `--print`
-montre le prompt réellement utilisé, `--reset` revient au livré. Le repère de première ligne
-(`[devq:review]`) et `{{nonce}}` doivent rester ; la review doit finir par « Note globale : X/10 »,
-que lit la convergence. `config prompt` vérifie tout cela après l'édition.
+**Prompts** : chaque passe (code, review, fix, plan, tests, diag, explore…) est un **cadre** géré par
+devq (`share/prompts/` : le repère `[devq:…]`, les données encadrées par un nonce, les blocs et lignes que
+devq relit, comme « Note globale : X/10 » pour la review) plus des **consignes** que tu personnalises.
+`devq config prompt review` copie les consignes livrées dans `devq.d/prompts/` et les ouvre : écris-y ce
+que tu veux (rôle, critères, format du rapport, ton ; `{{task}}`, `{{branch}}`, `{{base}}`… sont
+disponibles), rien ne peut casser le cadre, et le cadre suit les mises à jour de devq. `--print` montre le
+prompt assemblé, `--reset` revient aux consignes livrées. La review par défaut est un rapport détaillé
+(findings par sévérité avec fichier:ligne et correction, points positifs, note calibrée, checklist de merge).
+Une personnalisation à l'ancien format (prompt complet commençant par `[devq:…]`) reste utilisée telle
+quelle ; `devq doctor` la signale.
 
 ## Sécurité et garde-fous
 

@@ -93,13 +93,41 @@ _flow_agent_env() {
   m=$(session_get "$1" '.model // ""'); [ -z "$m" ] || AGENT_MODEL=$m
 }
 
-# prompt_template NOM — devq.d/prompts/NOM.<lang>.md de l'espace, sinon celui livré.
-prompt_template() {
+# Un prompt = un cadre livré (share/prompts/NOM.<lang>.md : repère [devq:…], données encadrées par le
+# nonce, blocs et lignes que devq relit) + des consignes, à l'emplacement {{instructions}} du cadre.
+# Les consignes sont celles de l'espace (devq.d/prompts/NOM.<lang>.md ou NOM.md), sinon celles livrées
+# (share/prompts/instructions/). Le cadre n'est pas surchargeable : il suit les mises à jour de devq.
+
+# prompt_custom NOM — chemin des consignes personnalisées de l'espace (vide si aucune).
+prompt_custom() {
   local f
-  for f in "$WS/devq.d/prompts/$1.$I18N_LANG.md" "$WS/devq.d/prompts/$1.md" \
-           "$DEVQ_ROOT/share/prompts/$1.$I18N_LANG.md" "$DEVQ_ROOT/share/prompts/$1.fr.md"; do
-    if [ -f "$f" ]; then cat "$f"; return 0; fi
+  for f in "$WS/devq.d/prompts/$1.$I18N_LANG.md" "$WS/devq.d/prompts/$1.md"; do
+    [ ! -f "$f" ] || { printf '%s' "$f"; return 0; }
   done
+}
+
+# prompt_is_legacy FICHIER — ancienne personnalisation : un prompt complet (repère en 1re ligne), pas
+# des consignes. Toujours utilisée telle quelle, mais elle ne suit plus le cadre.
+prompt_is_legacy() { head -n1 "$1" 2>/dev/null | grep -q '^\[devq:'; }
+
+# _prompt_shipped DIR NOM — le fichier livré dans la langue, sinon en français.
+_prompt_shipped() {
+  local f
+  for f in "$DEVQ_ROOT/share/prompts/$1$2.$I18N_LANG.md" "$DEVQ_ROOT/share/prompts/$1$2.fr.md"; do
+    [ ! -f "$f" ] || { printf '%s' "$f"; return 0; }
+  done
+}
+
+# prompt_template NOM — le gabarit assemblé : cadre + consignes.
+prompt_template() {
+  local custom frame ins='' f
+  custom=$(prompt_custom "$1")
+  if [ -n "$custom" ] && prompt_is_legacy "$custom"; then cat "$custom"; return 0; fi
+  f=$(_prompt_shipped '' "$1"); [ -n "$f" ] || return 0
+  frame=$(cat "$f")
+  if [ -n "$custom" ]; then ins=$(cat "$custom")
+  else f=$(_prompt_shipped instructions/ "$1"); [ -z "$f" ] || ins=$(cat "$f"); fi
+  printf '%s\n' "${frame//"{{instructions}}"/"$ins"}"
 }
 
 # prompt_render GABARIT clé valeur… — remplace {{clé}} ; {{standing}} = consignes permanentes de l'espace.

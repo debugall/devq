@@ -878,7 +878,14 @@ prompt système, outils, skills) se choisissent à la création (`--profile`).
 
 ### 11.2 Prompts
 
-Gabarits dans `share/prompts/*.md`, surchargeables dans `devq.d/prompts/`. Variables `{{task}}`,
+Chaque prompt = un **cadre** livré, non surchargeable (`share/prompts/NOM.<lang>.md` : repère `[devq:NOM]`
+en 1re ligne, données encadrées par le nonce, blocs QUESTIONS / DIAGNOSTIC, ligne de note de la review,
+« sans commit ni push »…) avec un emplacement `{{instructions}}`, rempli par les **consignes** :
+`devq.d/prompts/NOM.<lang>.md` (ou `NOM.md`) de l'espace, sinon `share/prompts/instructions/NOM.<lang>.md`.
+Les consignes sont du texte libre et peuvent utiliser les variables ; le cadre suit les mises à jour.
+Compatibilité : un fichier de l'espace qui commence par `[devq:` est un ancien prompt complet, utilisé tel
+quel et signalé par `doctor` et `config prompt`. Pour `review-mr`, la tâche contient le titre et la
+description de la MR, présentés comme des données. Variables `{{task}}`,
 `{{project}}`, `{{other_projects}}`, `{{jira}}`, `{{plan}}`, `{{feedback}}`, `{{review}}`, `{{scenario}}`,
 `{{standing_instructions}}` (consignes permanentes, ex. « jamais de Co-authored-by »).
 Multi-projets : chaque passe dit **lequel est le sien** et cite les autres comme traités ailleurs

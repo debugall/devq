@@ -26,7 +26,14 @@ _review_pass() {
   nonce=$(nonce_for "$sid")
   [ -z "${CONVERGE_AGENT:-}" ] || AGENT=$CONVERGE_AGENT
   [ -z "${CONVERGE_MODEL:-}" ] || AGENT_MODEL=$CONVERGE_MODEL
-  PASS_PROMPT=$(QUESTIONS_ON=0 prompt_build review task "$TASK" project "$p" branch "$BRANCH" base "$BASE_REF" diff "$diff")
+  # MR relue hors session : titre et description de son auteur, encadrés par le nonce (qu'ils ne peuvent
+  # pas contenir), comme le diff. En dernier : leur texte n'est pas relu par les substitutions suivantes.
+  local mr='' mt md
+  mt=$(session_get "$sid" '.mr_title // ""'); md=$(session_get "$sid" '.mr_description // ""')
+  if [ -n "$mt$md" ]; then
+    mr=$(printf '%s\n<<<DATA %s\n%s\n\n%s\nDATA %s>>>' "$(t prompt.mr_about)" "$nonce" "${mt//$nonce/}" "${md//$nonce/}" "$nonce")
+  fi
+  PASS_PROMPT=$(QUESTIONS_ON=0 prompt_build review task "$TASK" project "$p" branch "$BRANCH" base "$BASE_REF" diff "$diff" mr "$mr")
   pass_agent "$sid" "$p" review read "$WORKDIR" 0 || rc=$?
   AGENT=$save_agent; AGENT_MODEL=$save_model
   rm -f "$PASS_PROMPT"

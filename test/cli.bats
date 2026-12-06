@@ -740,13 +740,15 @@ PTY=$BATS_TEST_DIRNAME/helpers/pty-drive
   # Personnaliser : copie du livré puis éditeur (ici, un « éditeur » qui ajoute une consigne).
   printf '#!/bin/sh\nprintf "Vérifie aussi les montants en centimes.\\n" >> "$1"\n' > ed.sh; chmod +x ed.sh
   run env EDITOR="$PWD/ed.sh" "$DEVQ" config prompt review
-  [ "$status" -eq 0 ]; [[ $output == *"copié dans devq.d/prompts/review.fr.md"* ]]
-  grep -q '^\[devq:review\]' devq.d/prompts/review.fr.md
+  [ "$status" -eq 0 ]; [[ $output == *"copiées dans devq.d/prompts/review.fr.md"* ]]
+  # Seules les consignes sont copiées : le cadre (repère, données encadrées, note) reste livré.
+  ! grep -q '^\[devq:review\]' devq.d/prompts/review.fr.md; ! grep -q 'nonce' devq.d/prompts/review.fr.md
+  grep -q 'Revue de code' devq.d/prompts/review.fr.md
   grep -q 'montants en centimes' devq.d/prompts/review.fr.md
   run "$DEVQ" config prompt
   [[ $output == *"review"*"personnalisé · devq.d/prompts/review.fr.md"* ]]
   run "$DEVQ" config prompt review --print
-  [[ $output == *"montants en centimes"* ]]
+  [[ $output == *"montants en centimes"* ]]; [[ $output == *"[devq:review]"* ]]; [[ $output == *"<<<DATA {{nonce}}"* ]]
   # Consignes permanentes : modèle commenté ; les commentaires ne partent pas à l'agent.
   printf '#!/bin/sh\nprintf "Toujours en TypeScript strict.\\n" >> "$1"\n' > ed2.sh; chmod +x ed2.sh
   EDITOR="$PWD/ed2.sh" "$DEVQ" config prompt standing >/dev/null
@@ -761,10 +763,23 @@ PTY=$BATS_TEST_DIRNAME/helpers/pty-drive
   grep -q 'montants en centimes' "$p/prompt.md"
   grep -q 'TypeScript strict' "$p/prompt.md"
   ! grep -q 'Consignes permanentes' "$p/prompt.md"
-  # Ce qui casserait devq est signalé.
+  head -n1 "$p/prompt.md" | grep -q '^\[devq:review\]'                   # le cadre, toujours là
+  grep -q '<<<DATA [0-9a-f]\{10\}' "$p/prompt.md"; grep -q 'Note globale : X/10' "$p/prompt.md"
+  # Des consignes vides : signalées, le cadre suffit à faire tourner la passe.
+  : > devq.d/prompts/review.fr.md
+  run env EDITOR=true "$DEVQ" config prompt review
+  [[ $output == *"Consignes vides"* ]]
+  # Ancien format (prompt complet) : utilisé tel quel, signalé partout, avec ce qu'il a perdu.
   printf '[devq:review]\nRelis {{diff}}\n' > devq.d/prompts/review.fr.md
   run env EDITOR=true "$DEVQ" config prompt review
+  [[ $output == *"ancien format"* ]]
   [[ $output == *"{{task}} a disparu"* ]]; [[ $output == *"{{nonce}} a disparu"* ]]; [[ $output == *"Note globale"* ]]
+  run "$DEVQ" config prompt
+  [[ $output == *"review"*"ancien format (prompt complet) · devq.d/prompts/review.fr.md"* ]]
+  run "$DEVQ" doctor
+  [[ $output == *"devq.d/prompts/review.fr.md est un prompt complet"* ]]
+  run "$DEVQ" config prompt review --print
+  [ "$(printf '%s\n' "$output" | tail -n1)" = 'Relis {{diff}}' ]
   # Retour au livré, la version perso gardée de côté.
   run "$DEVQ" config prompt review --reset
   [ "$status" -eq 0 ]; [ ! -f devq.d/prompts/review.fr.md ]; [ -f devq.d/prompts/review.fr.md.bak ]

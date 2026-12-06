@@ -10,7 +10,7 @@ _gl_proj() { jq -rn --arg p "$FORGE_PROJECT" '$p | @uri'; }
 
 _gl_norm() {
   jq -c '{iid, url: .web_url, draft: ((.draft // .work_in_progress) // false), target: .target_branch,
-          source: .source_branch, state: (if .state == "merged" then "merged" elif .state == "opened" then "opened" else "closed" end)}'
+          source: .source_branch, title: (.title // ""), description: (.description // ""), state: (if .state == "merged" then "merged" elif .state == "opened" then "opened" else "closed" end)}'
 }
 
 gitlab_mr_find() {

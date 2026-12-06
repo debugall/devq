@@ -1,6 +1,7 @@
 [devq:follow]
-Follow-up on the task, in this repository ({{project}}, branch {{branch}}) — edit the files directly, no commit, no push:
+{{instructions}}
 {{text}}
+No commit, no push.
 
 Original task, as a reminder:
 {{task}}
