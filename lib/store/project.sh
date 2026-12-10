@@ -85,5 +85,6 @@ proj_refresh_status() {
                  elif $s.status == "error" then "error"
                  elif $s.status == "stopped" then "stopped"
                  elif $s.status == "queued" then "queued"
-                 else (if any(.steps[]; .status | IN("done","skipped")) then "todo" else "todo" end) end)'
+                 else (if any(.steps[]; .status | IN("done","skipped")) then "todo" else "todo" end) end)
+    | if .failed_follow and .status != "running" then .status = "error" else . end'
 }

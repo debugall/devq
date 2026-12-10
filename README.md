@@ -18,11 +18,14 @@ Works with **Claude Code**, **Copilot CLI**, **Codex** and **Gemini** · English
 ## What devq does
 
 - **Code on your repositories**: branch, commit, push and MR/PR (GitLab, GitHub), or straight in a local folder.
+  Across several repositories, `--shared-agent` hands everything to **one agent** that sees them all
+  (consistent changes from one repository to the next); each changed repository gets its commit, push and MR.
 - **Explore read-only** and ask questions about the code, or ask a free question with no repository.
 - **Aim for quality**: scored review in a loop until the target is reached (`--converge`), verifiers
-  (tests, lint) before and after, diagnosis on failure, tests written by the agent.
+  (tests, lint) before and after, diagnosis on failure, tests written by the agent. A chain can also be
+  added afterwards: `devq verify <id> --verify NAME`.
 - **Stay in control**: approve a plan first, answer the agent's questions, add follow-up instructions
-  along the way.
+  along the way. A failed follow-up is kept: `devq continue` replays it.
 - **Attach files** (screenshot, PDF, log…) to a task, a question, an answer or a follow-up:
   `--attach FILE`, or `:a FILE` / drop a file into the terminal while typing.
 - **Start from a Jira ticket**, or launch your whole day with one command (one session per ticket).
@@ -148,7 +151,8 @@ group   = finance
 (`share/prompts/`: the `[devq:…]` marker, data fenced with a nonce, the blocks and lines devq reads back,
 such as the review's "Overall score: X/10") plus **instructions** that you can customise.
 `devq config prompt review` copies the shipped instructions into `devq.d/prompts/` and opens them: write
-anything there (role, criteria, report format, tone; `{{task}}`, `{{branch}}`, `{{base}}`… are available),
+anything there (role, criteria, report format, tone; `{{task}}`, `{{branch}}`, `{{base}}`… are available,
+`--vars` lists them with their content, an unknown variable is flagged),
 nothing can break the frame, and the frame keeps following devq updates. `--print` shows the assembled
 prompt, `--reset` goes back to the shipped instructions. The default review is a detailed report
 (findings by severity with file:line and a fix, strengths, calibrated score, merge checklist).

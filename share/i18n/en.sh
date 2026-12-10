@@ -403,7 +403,7 @@ T[err.need_feedback]='Give your feedback: -m "…"'
 T[err.need_recur]='Which recurrence? (e.g. R-0003)'
 T[err.no_recur]='Recurrence not found: %s'
 T[err.no_branch_review]='no branch to review'
-T[err.no_chain]='%s has no validation chain (--verify at creation, or devq edit)'
+T[err.no_chain]='%s has no validation chain: devq verify %s --verify NAME to add one'
 T[err.no_change]='the AI answered instead of coding: %s'
 T[err.no_mr]='%s has no MR.'
 T[err.no_plan]='%s has no plan.'
@@ -486,7 +486,8 @@ Act
   follow <id> [project] -m … [--save|--when-done|--interrupt|--send-saved]
   --attach FILE (repeatable) on new, q, follow, answer: attachment (image, PDF, log…);
   in text prompts, ":a FILE" or drop a file into the terminal
-  push · mr · converge · verify · review · update-base · reconcile <id>
+  push · mr · converge · review · update-base · reconcile <id>
+  verify <id> [--verify NAME…]              validation chain (adds one if needed)
   attach <id> [project]                      resume the agent in the terminal
   notify-jira · export · hide · unhide · stop · rm <id>
 
@@ -513,6 +514,7 @@ T[help.new]='devq new code|local|explore|ask [options]
   -l, --label TEXT    --jira KEY        label; ticket (context, tokens, feature/KEY-title branch)
       --plan-first · --questions · --push · --mr · --draft-mr   (and --no-…)
       --converge [--target 8] [--max-passes 3] [--post-review] [--ready-on-converge]
+      --shared-agent                    one agent for every repository (one MR per changed repository)
       --verify NAME (repeatable) · --tests [--scenario TEXT|FILE]
       --commit-message TEXT · --mr-title TEXT · --restore-branch · --dirty-ok · --notify-jira
       --agent NAME · --model NAME · --mode safe|yolo · --profile NAME · --skill NAME · --attach FILE
@@ -619,7 +621,7 @@ T[ui.all_steps_done]='all steps done ✔'
 T[ui.step_waits_you]='waiting for you'
 T[ui.step_next]='up next'
 T[ui.workflow]='Workflow'
-T[msg.prompt_hint]='devq config prompt NAME: customise the instructions (copied to devq.d/prompts/ then the editor; devq keeps the frame) · --print: see the assembled prompt · --reset: back to the shipped one'
+T[msg.prompt_hint]='devq config prompt NAME: customise the instructions (copied to devq.d/prompts/ then the editor; devq keeps the frame) · --vars: its variables · --print: see the assembled prompt · --reset: back to the shipped one'
 T[msg.prompt_custom]='customised · %s'
 T[msg.prompt_shipped]='shipped with devq'
 T[msg.prompt_copied]='Shipped instructions copied to %s: edit them freely. The frame (marker, fenced data, score) stays with devq and follows its updates.'
@@ -677,3 +679,36 @@ T[err.breaker_open]='%s: circuit breaker open (same error repeated) — relaunch
 T[ui.row_rate]='paused · resuming %s'
 T[warn.daemon_running_jobs]='%s running session(s) keep going until their work is done: %s — to stop them: devq stop <id>'
 T[warn.daemon_queued]='%s queued session(s) will wait for the daemon to restart (devq daemon start)'
+
+# Agent partagé, rejeu des suivis, chaîne ajoutée, variables des prompts
+T[ev.follow_replay]='%s: failed follow-up replayed'
+T[ev.chain_added]='validation chain added: %s'
+T[note.shared]='by the shared agent (%s)'
+T[note.unchanged]='left unchanged by the agent: no commit, push or MR'
+T[prompt.shared]='You work alone on ALL the repositories of this session: this one and the following (absolute paths, each already on its working branch). Change the ones that need it, without commit or push: devq commits, pushes and opens an MR for each changed repository.'
+T[prompt.branch]='branch'
+T[wiz.o_shared]='One agent for every repository (one MR per changed repository)'
+T[hint.follow_replay]='Failed follow-up (%s): devq continue %s replays it'
+T[msg.prompt_vars]='Variables of %s (usable in the instructions):'
+T[msg.prompt_vars_line]='variables: %s'
+T[warn.prompt_unknown_var]='%s is not a variable of %s: it will stay as is (see --vars)'
+T[pvar.task]='the request (after the Jira ticket context, if any)'
+T[pvar.project]='the project name (repository or folder)'
+T[pvar.branch]='the working branch'
+T[pvar.base]='the base compared against (origin/main…)'
+T[pvar.others]='the session'\''s other projects (or, with the shared agent, their folders)'
+T[pvar.context]='the read-only linked repositories'
+T[pvar.feedback]='the remark on the previous plan (regeneration)'
+T[pvar.plan]='the approved plan'
+T[pvar.remark]='the remark given with the approval'
+T[pvar.answers]='your answers to the agent'\''s questions'
+T[pvar.text]='the follow-up message (follow) or the conflicting files (conflict)'
+T[pvar.review]='the review to fix'
+T[pvar.scenario]='the requested test scenario'
+T[pvar.failure]='the failure the tests must cover'
+T[pvar.diff]='the branch diff (fenced data)'
+T[pvar.mr]='the MR title and description (review-mr, fenced data)'
+T[pvar.verifier]='the failing verifier'
+T[pvar.skill]='the verifier'\''s diagnosis skill'
+T[pvar.log]='the end of the verifier log (fenced data)'
+T[pvar.projects]='the explored projects and their paths'

@@ -174,7 +174,7 @@ _session_agent() {
 # show_followups SESSION LARGEUR — les suivis : en attente (enregistrés, ou envoyés à la fin du travail),
 # puis l'historique des suivis et réponses envoyés (depuis les jobs : texte, projet, pièces jointes, issue).
 show_followups() {
-  local sid=$1 cols=$2 dir pend hist w when proj kind text att st sym files=()
+  local sid=$1 cols=$2 dir pend hist failed w when proj kind text att st sym files=()
   dir=$(sdir "$sid")
   pend=$(jq -r '[.projects // {} | to_entries[] | .key as $p | (.value.followups // [])[]
                  | [.created, $p, (if .auto then "auto" else "saved" end), (.text | split("\n") | map(select(. != ""))[0] // "")]]
@@ -192,7 +192,8 @@ show_followups() {
          (if .origin == "auto" then "auto" else "" end)]
       | @tsv | gsub("\t"; "\u001f")' "${files[@]}")
   fi
-  [ -n "$pend$hist" ] || return 0
+  failed=$(jq -r '[.projects // {} | to_entries[] | select(.value.failed_follow) | .key] | join(", ")' "$dir/state.json")
+  [ -n "$pend$hist$failed" ] || return 0
   w=$((cols - 44)); [ "$w" -ge 20 ] || w=20
   printf '\n %s%s%s\n' "$C_B" "$(t ui.followups)" "$C_OFF"
   if [ -n "$pend" ]; then
@@ -211,4 +212,5 @@ show_followups() {
       printf '\n'
     done <<<"$hist"
   fi
+  [ -z "$failed" ] || printf '     %s%s %s%s\n' "$C_ERR" "$S_ERR" "$(t hint.follow_replay "$failed" "$sid")" "$C_OFF"
 }

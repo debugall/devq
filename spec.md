@@ -336,6 +336,7 @@ avec la liste.
 | Arrêt sur… | `devq continue` |
 |---|---|
 | Code en échec | recode **seulement** les projets en échec |
+| Suivi en échec | **rejoue ce suivi** (texte gardé dans `.failed_follow`, pièces jointes comprises) sur son projet, pas la demande initiale ; le projet reste en erreur jusque-là |
 | Push refusé | pousse ce qui est commité |
 | Convergence coupée | reprend la convergence (code déjà fait conservé, MR reprise) |
 | Vérificateur / diag / scénario | relance ce qui n'est pas vert |
@@ -397,6 +398,7 @@ Options de `new` (toutes ont un équivalent dans l'assistant) :
     --push / --no-push      --mr / --no-mr       --draft-mr
     --converge [--target 8 --max-passes 3]
     --verify NAME (répétable, ordonné)           chaîne de validation
+    --shared-agent / --no-shared-agent           un seul agent pour tous les projets (§ 11.2)
     --tests [--scenario TEXT|FILE]               écrire les tests en fin de chaîne
     --commit-message TEXT   --mr-title TEXT
     --agent NAME --model NAME --mode safe|yolo
@@ -440,7 +442,7 @@ Options de `new` (toutes ont un équivalent dans l'assistant) :
 | `devq follow <id> --send-saved` | envoie les suivis enregistrés (un job par projet) |
 | `devq push <id> [projet]` · `devq mr <id> [projet]` | gestes manuels |
 | `devq converge <id> [projet]` | lance/relance la convergence |
-| `devq verify <id> [--only NAME]` | lance/relance la chaîne (seuls les côtés non verts) |
+| `devq verify <id> [--only NAME] [--verify NAME…]` | lance/relance la chaîne (seuls les côtés non verts) ; `--verify` en ajoute une (ou des vérificateurs) à une session déjà lancée |
 | `devq attach <id> [projet]` | ouvre l'agent en interactif sur sa session (« Reprendre au terminal ») |
 | `devq update-base <id> [projet]` | rebase sur la branche de départ, conflits résolus par l'IA (5 passes max), sans push |
 | `devq reconcile <id>` | relit l'état réel des branches et MR (sans IA) et corrige l'état local |
@@ -884,12 +886,24 @@ en 1re ligne, données encadrées par le nonce, blocs QUESTIONS / DIAGNOSTIC, li
 `devq.d/prompts/NOM.<lang>.md` (ou `NOM.md`) de l'espace, sinon `share/prompts/instructions/NOM.<lang>.md`.
 Les consignes sont du texte libre et peuvent utiliser les variables ; le cadre suit les mises à jour.
 Compatibilité : un fichier de l'espace qui commence par `[devq:` est un ancien prompt complet, utilisé tel
-quel et signalé par `doctor` et `config prompt`. Pour `review-mr`, la tâche contient le titre et la
-description de la MR, présentés comme des données. Variables `{{task}}`,
-`{{project}}`, `{{other_projects}}`, `{{jira}}`, `{{plan}}`, `{{feedback}}`, `{{review}}`, `{{scenario}}`,
-`{{standing_instructions}}` (consignes permanentes, ex. « jamais de Co-authored-by »).
+quel et signalé par `doctor` et `config prompt`. Pour `review-mr`, le titre et la description de la MR
+sont transmis à la review comme des données encadrées (`{{mr}}`), hors de la tâche.
+Variables : chaque prompt a les siennes (`prompt_vars`), listées avec leur contenu par
+`devq config prompt NOM --vars`, rappelées à l'édition et dans l'en-tête de `--print` : `{{task}}`,
+`{{project}}`, `{{branch}}`, `{{base}}`, `{{others}}`, `{{context}}` pour les passes de travail, plus
+`{{feedback}}` (plan), `{{plan}}` `{{remark}}` (approve), `{{answers}}`, `{{text}}` (follow, conflict),
+`{{review}}` (fix), `{{scenario}}` `{{failure}}` (tests), `{{diff}}` `{{mr}}` (review), `{{verifier}}`
+`{{skill}}` `{{log}}` (diag), `{{projects}}` (explore) ; `{{standing}}` (consignes permanentes) partout.
+Une variable des consignes que le prompt ne reçoit pas est signalée après l'édition (elle resterait telle
+quelle).
 Multi-projets : chaque passe dit **lequel est le sien** et cite les autres comme traités ailleurs
-(chacun son périmètre).
+(chacun son périmètre). Avec l'**agent partagé** (`--shared-agent`), le premier projet **mène** : ses
+passes plan, code, answer et follow reçoivent les dossiers des autres projets (`--add-dir`) et leur liste
+(chemin, branche) à la place de `{{others}}` ; plan et code des autres projets sont marqués faits « par
+l'agent partagé ». Commit, push, MR, convergence restent par projet ; un projet que l'agent n'a pas touché
+saute commit, push, MR et convergence (« inchangé »). Un suivi visant n'importe quel projet passe par cet
+agent, dans sa conversation, et relance commit → push → MR de chaque projet qu'il a changé. `devq attach`
+ouvre la conversation du projet qui mène, les autres dossiers ajoutés.
 
 ### 11.3 Protocole questions / plan / réponse
 
@@ -974,7 +988,8 @@ comme une donnée, pas comme une consigne.
 - **Questions** : si autorisées, l'agent peut s'arrêter (§ 11.3) ; la réponse reprend la même session
   d'agent. Une question posée pendant une correction de convergence, une fois répondue, permet
   `continue` qui reprend la convergence.
-- **Suivis** : par projet ou pour tous ; si le projet travaille → **en file**, **enregistré** (brouillon
+- **Suivis** : par projet ou pour tous ; un suivi en échec est gardé, le projet passe en erreur, `devq show`
+  le signale et `devq continue` le rejoue ; si le projet travaille → **en file**, **enregistré** (brouillon
   modifiable : `devq follow --edit`), ou **auto-envoi** à la fin du travail en cours. `--interrupt` =
   « Stopper et reprendre avec cette consigne » (même session d'agent si l'id est connu, sinon session
   neuve avec la tâche + la transcription).
@@ -1003,6 +1018,8 @@ Vérification objective :
 - Chaîne ordonnée de vérificateurs ; chacun d'abord sur la **base**, puis — vert — sur la **branche**.
   **Deux essais par côté.** Rouge ×2 sur la base : ce vérificateur s'arrête (« base cassée »), les
   suivants continuent. Exige du code poussé (choisir une chaîne coche le push).
+- **Après coup** : `devq verify <id> --verify NOM…` ajoute des vérificateurs (sans doublon) à une session
+  déjà lancée, coche le push, ajoute les étapes manquantes (push, Validation, Validée) et lance la chaîne.
 - Rouge ×2 sur la **branche** → **diagnostic** : la session qui a écrit le code est reprise, dépôt de
   tests en lecture, skill de diagnostic du dépôt de tests (`SKILL.md`) recopié dans la consigne →
   bloc `DIAGNOSTIC` : `branche` (elle corrige, commite, pousse, la chaîne rejoue la branche), sinon

@@ -403,7 +403,7 @@ T[err.need_feedback]='Donne tes retours : -m "…"'
 T[err.need_recur]='Quelle récurrence ? (ex. R-0003)'
 T[err.no_recur]='Récurrence introuvable : %s'
 T[err.no_branch_review]='pas de branche à relire'
-T[err.no_chain]='%s n’a pas de chaîne de validation (--verify à la création, ou devq edit)'
+T[err.no_chain]='%s n’a pas de chaîne de validation : devq verify %s --verify NOM pour en ajouter une'
 T[err.no_change]='l’IA a répondu au lieu de coder : %s'
 T[err.no_mr]='%s n’a pas de MR.'
 T[err.no_plan]='%s n’a pas de plan.'
@@ -486,7 +486,8 @@ Agir
   follow <id> [projet] -m … [--save|--when-done|--interrupt|--send-saved]
   --attach FICHIER (répétable) sur new, q, follow, answer : pièce jointe (image, PDF, log…) ;
   dans les saisies, « :a FICHIER » ou glisser un fichier dans le terminal
-  push · mr · converge · verify · review · update-base · reconcile <id>
+  push · mr · converge · review · update-base · reconcile <id>
+  verify <id> [--verify NOM…]               chaîne de validation (en ajoute une si besoin)
   attach <id> [projet]                       reprendre l’agent au terminal
   notify-jira · export · hide · unhide · stop · rm <id>
 
@@ -513,6 +514,7 @@ T[help.new]='devq new code|local|explore|ask [options]
   -l, --label TEXTE   --jira CLÉ        libellé ; ticket (contexte, jetons, branche feature/CLÉ-titre)
       --plan-first · --questions · --push · --mr · --draft-mr   (et --no-…)
       --converge [--target 8] [--max-passes 3] [--post-review] [--ready-on-converge]
+      --shared-agent                    un seul agent pour tous les dépôts (une MR par dépôt modifié)
       --verify NOM (répétable) · --tests [--scenario TEXTE|FICHIER]
       --commit-message TEXTE · --mr-title TEXTE · --restore-branch · --dirty-ok · --notify-jira
       --agent NOM · --model NOM · --mode safe|yolo · --profile NOM · --skill NOM · --attach FICHIER
@@ -619,7 +621,7 @@ T[ui.all_steps_done]='toutes les étapes sont faites ✔'
 T[ui.step_waits_you]='attend ta réponse'
 T[ui.step_next]='à venir'
 T[ui.workflow]='Déroulé'
-T[msg.prompt_hint]='devq config prompt NOM : personnaliser les consignes (copie dans devq.d/prompts/ puis éditeur ; le cadre reste géré par devq) · --print : voir le prompt assemblé · --reset : revenir au livré'
+T[msg.prompt_hint]='devq config prompt NOM : personnaliser les consignes (copie dans devq.d/prompts/ puis éditeur ; le cadre reste géré par devq) · --vars : ses variables · --print : voir le prompt assemblé · --reset : revenir au livré'
 T[msg.prompt_custom]='personnalisé · %s'
 T[msg.prompt_shipped]='livré avec devq'
 T[msg.prompt_copied]='Consignes livrées copiées dans %s : modifie-les librement. Le cadre (repère, données encadrées, note) reste géré par devq et suit ses mises à jour.'
@@ -677,3 +679,36 @@ T[err.breaker_open]='%s : disjoncteur ouvert (même erreur répétée) — relan
 T[ui.row_rate]='en pause · reprise %s'
 T[warn.daemon_running_jobs]='%s session(s) en cours continuent jusqu’à la fin de leur travail : %s — pour les arrêter : devq stop <id>'
 T[warn.daemon_queued]='%s session(s) en file attendront le redémarrage du démon (devq daemon start)'
+
+# Agent partagé, rejeu des suivis, chaîne ajoutée, variables des prompts
+T[ev.follow_replay]='%s : suivi en échec rejoué'
+T[ev.chain_added]='chaîne de validation ajoutée : %s'
+T[note.shared]='par l’agent partagé (%s)'
+T[note.unchanged]='inchangé par l’agent : ni commit, ni push, ni MR'
+T[prompt.shared]='Tu travailles seul sur TOUS les dépôts de cette session : celui-ci et les suivants (chemins absolus, chacun déjà sur sa branche de travail). Modifie ceux qui doivent l’être, sans commit ni push : devq commite, pousse et ouvre une MR pour chaque dépôt modifié.'
+T[prompt.branch]='branche'
+T[wiz.o_shared]='Un seul agent pour tous les dépôts (une MR par dépôt modifié)'
+T[hint.follow_replay]='Suivi en échec (%s) : devq continue %s le rejoue'
+T[msg.prompt_vars]='Variables de %s (utilisables dans les consignes) :'
+T[msg.prompt_vars_line]='variables : %s'
+T[warn.prompt_unknown_var]='%s n’est pas une variable de %s : elle restera telle quelle (voir --vars)'
+T[pvar.task]='la demande (précédée du contexte du ticket Jira s’il y en a un)'
+T[pvar.project]='le nom du projet (dépôt ou dossier)'
+T[pvar.branch]='la branche de travail'
+T[pvar.base]='la base comparée (origin/main…)'
+T[pvar.others]='les autres projets de la session (ou, avec l’agent partagé, leurs dossiers)'
+T[pvar.context]='les dépôts liés en lecture seule'
+T[pvar.feedback]='la remarque sur le plan précédent (régénération)'
+T[pvar.plan]='le plan approuvé'
+T[pvar.remark]='la remarque jointe à l’approbation'
+T[pvar.answers]='tes réponses aux questions de l’agent'
+T[pvar.text]='le message de suivi (follow) ou les fichiers en conflit (conflict)'
+T[pvar.review]='la review à corriger'
+T[pvar.scenario]='le scénario de test demandé'
+T[pvar.failure]='l’échec que les tests doivent couvrir'
+T[pvar.diff]='le diff de la branche (données encadrées)'
+T[pvar.mr]='le titre et la description de la MR (review-mr, données encadrées)'
+T[pvar.verifier]='le vérificateur en échec'
+T[pvar.skill]='le skill de diagnostic du vérificateur'
+T[pvar.log]='la fin du journal du vérificateur (données encadrées)'
+T[pvar.projects]='les projets explorés et leurs chemins'

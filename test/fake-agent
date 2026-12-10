@@ -6,7 +6,7 @@
 # Comportement : FAKE_MODE (ok | slow | fail | error) ou jeton « FAKE:mode » dans la demande ; et, pour les
 # passes de codage, un script FAKE_SCRIPT : une ligne consommée par appel, « TYPE ACTION [ARG…] »
 # (TYPE = code, plan, review, fix, diag, tests, follow, answer, approve, conflict ou *) :
-#   edit FICHIER TEXTE · commit FICHIER TEXTE (l'agent commite lui-même) · noedit · ask · score N
+#   edit FICHIER TEXTE · editin 0,N FICHIER TEXTE (0 = ici, N = N-ième --add-dir) · commit FICHIER TEXTE (l'agent commite lui-même) · noedit · ask · score N
 #   diag CAUSE [FICHIER TEXTE] · par DÉPÔT:CHEMIN · fail · slow · badquestions · inject
 # Écrit ses arguments dans FAKE_ARGS_FILE, son environnement dans FAKE_ENV_FILE, et ajoute
 # « TYPE<TAB>reprise » à FAKE_LOG (une ligne par appel).
@@ -15,9 +15,11 @@ set -u
 # Démo : FAKE_PACE secondes entre deux événements, pour un suivi en direct lisible.
 if [ -n "${FAKE_PACE:-}" ]; then echo() { builtin echo "$@"; sleep "$FAKE_PACE"; }; fi
 prompt='' prev='' resume=''
+adddirs=()
 for a in "$@"; do
   [ "$prev" != -p ] || prompt=$a
   [ "$prev" != --resume ] || resume=$a
+  [ "$prev" != --add-dir ] || adddirs+=("$a")
   prev=$a
 done
 [ -z "${FAKE_ARGS_FILE:-}" ] || printf '%s\n' "$@" > "$FAKE_ARGS_FILE"
@@ -112,6 +114,12 @@ case $action in
     git add -A >/dev/null 2>&1 && git -c user.name=agent -c user.email=a@b commit -q -m "agent commit
 Co-authored-by: Copilot <x@y>" >/dev/null 2>&1
     result "J'ai commité moi-même."; exit 0 ;;
+  editin) # editin 0,1 FICHIER TEXTE — 0 = dossier courant, N = N-ième --add-dir
+    IFS=, read -r -a ns <<<"${av[0]}"
+    for n in "${ns[@]}"; do
+      if [ "$n" = 0 ]; then edit "${av[1]}" "${av[*]:2}"; else edit "${adddirs[n-1]}/${av[1]}" "${av[*]:2}"; fi
+    done
+    result "J'ai modifié ${av[1]} dans ${av[0]}."; exit 0 ;;
   noedit) result "Je pense que tout est déjà bon, je n'ai rien changé."; exit 0 ;;
   ask)
     result "Il me manque une information.

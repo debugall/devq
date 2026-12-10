@@ -119,6 +119,25 @@ _prompt_shipped() {
 }
 
 # prompt_template NOM — le gabarit assemblé : cadre + consignes.
+# prompt_vars NOM — variables que devq remplit pour ce prompt : utilisables telles quelles dans ses consignes.
+prompt_vars() {
+  local w='task project branch base others context'
+  case $1 in
+    code) printf '%s' "$w" ;;
+    plan) printf '%s feedback' "$w" ;;
+    approve) printf '%s plan remark' "$w" ;;
+    answer) printf '%s answers' "$w" ;;
+    follow|conflict) printf '%s text' "$w" ;;
+    fix) printf '%s review' "$w" ;;
+    tests) printf '%s scenario failure' "$w" ;;
+    review) printf 'task project branch base diff mr' ;;
+    diag) printf 'task project branch verifier skill log' ;;
+    explore) printf 'task projects' ;;
+    ask) printf 'task' ;;
+    follow-explore) printf 'task projects text' ;;
+  esac
+}
+
 prompt_template() {
   local custom frame ins='' f
   custom=$(prompt_custom "$1")

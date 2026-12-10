@@ -48,6 +48,7 @@ _review_pass() {
 step_converge() {
   local sid=$1 p=$2 target max n scores best rc idle=0 lim=${AGENT_BREAKER:-2}
   work_prepare "$sid" "$p" || return 1
+  [ "$(pj "$sid" "$p" '.unchanged // false')" != true ] || { STEP_NOTE=$(t note.unchanged); return 2; }
   target=$(opt "$sid" .target); target=${target:-${CONVERGE_TARGET:-8}}
   max=$(opt "$sid" .max_passes); max=${max:-${CONVERGE_MAX_PASSES:-3}}
   # Reprise : passes déjà faites gardées ; une question répondue reprend par la correction.

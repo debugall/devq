@@ -228,12 +228,18 @@ cmd_review() { _parse_sp "$@"; _need_work "$SID"; _need_idle "$SID"; _enqueue_ms
 cmd_update_base() { _parse_sp "$@"; _need_work "$SID"; _need_idle "$SID"; _enqueue_msg "$SID" update_base '' "$(_projects_arg "$SID" "$PROJ" | tr '\n' ' ')"; }
 
 cmd_verify() {
-  local only=''
-  _parse_sp "$@"
+  local only='' v i
+  local -a add=() args=()
+  while [ $# -gt 0 ]; do
+    if [ "$1" = --verify ]; then add+=("${2?}"); shift 2; else args+=("$1"); shift; fi
+  done
+  _parse_sp ${args[@]+"${args[@]}"}
   _need_work "$SID"; _need_idle "$SID"
   [ "$(session_get "$SID" .flavor)" = code ] || die "$(t err.chain_code_only)"
-  [ "$(opt "$SID" '.chain | length')" != 0 ] 2>/dev/null || die "$(t err.no_chain "$SID")"
-  local i; for ((i = 0; i < ${#REST[@]}; i++)); do [ "${REST[i]}" != --only ] || only=$PROJ; done
+  for v in ${add[@]+"${add[@]}"}; do verifier_exists "$v" || die "$(t err.unknown_verifier "$v")"; done
+  [ "${#add[@]}" = 0 ] || _chain_add "$SID" "${add[@]}"
+  [ "$(opt "$SID" '.chain | length')" != 0 ] 2>/dev/null || die "$(t err.no_chain "$SID" "$SID")"
+  for ((i = 0; i < ${#REST[@]}; i++)); do [ "${REST[i]}" != --only ] || only=$PROJ; done
   if [ -n "$only" ]; then
     state_set "$SID" '.chain[$v] = {}' --arg v "$only"; PROJ=''
   else
@@ -243,13 +249,40 @@ cmd_verify() {
   _enqueue_msg "$SID" verify '' ''
 }
 
-# Reprendre au terminal : l'agent en interactif, dans le dossier du projet, sur sa session d'agent.
+# _chain_add SESSION VÉRIFICATEUR… — ajoute une chaîne (ou des vérificateurs) à une session déjà lancée :
+# options (chaîne, push), puis étapes push, verify et validated des projets qui ne les ont pas.
+_chain_add() {
+  local sid=$1; shift
+  with_lock "s-$sid" json_update "$(sdir "$sid")/session.json" '
+    .options.chain = reduce $v[] as $x ((.options.chain // []); if any(.[]; . == $x) then . else . + [$x] end)
+    | .options.push = true' --argjson v "$(printf '%s\n' "$@" | jq -R . | jq -sc .)"
+  state_set "$sid" '.projects |= map_values(
+    .steps as $s
+    | ([$s[] | select(.id | IN("verify","tests","validated") | not)]
+       | if any(.[]; .id == "commit") and (any(.[]; .id == "push") | not)
+         then (map(.id) | index("commit")) as $i | .[0:$i + 1] + [{id: "push", status: "todo"}] + .[$i + 1:] else . end) as $base
+    | .steps = $base
+        + ([$s[] | select(.id == "verify")] | if length == 0 then [{id: "verify", status: "todo"}] else . end)
+        + [$s[] | select(.id == "tests")]
+        + ([$s[] | select(.id == "validated")] | if length == 0 then [{id: "validated", status: "todo"}] else . end))'
+  events_add "$sid" info "$(t ev.chain_added "$(IFS=,; printf '%s' "$*")")"
+}
+
 cmd_attach() {
-  local p wd sess
+  local p wd sess lead q d
+  local -a dirs=()
   _parse_sp "$@"
   _need_idle "$SID"
   if _is_work "$SID"; then
     p=${PROJ:-$(projects_of "$SID" | head -n1)}
+    # Agent partagé : sa conversation est celle du projet qui mène, les autres dossiers lui sont ouverts.
+    lead=$(shared_lead "$SID")
+    if [ -n "$lead" ]; then
+      p=$lead
+      for q in $(projects_of "$SID"); do
+        d=$(pj "$SID" "$q" '.workdir // empty'); [ "$q" = "$lead" ] || [ -z "$d" ] || dirs+=(--add-dir "$d")
+      done
+    fi
     wd=$(pj "$SID" "$p" '.workdir // empty'); sess=$(pj "$SID" "$p" '.agent_session // empty')
   else
     sess=$(state_get "$SID" '.agent_session // empty')
@@ -265,8 +298,8 @@ cmd_attach() {
   cd "$wd" || die "$wd"
   env_scrub
   case $AGENT in
-    claude) exec "${ENV_SCRUB[@]}" "$bin" ${sess:+--resume "$sess"} ;;
-    copilot) exec "${ENV_SCRUB[@]}" "$bin" ${sess:+--resume "$sess"} ;;
+    claude) exec "${ENV_SCRUB[@]}" "$bin" ${sess:+--resume "$sess"} ${dirs[@]+"${dirs[@]}"} ;;
+    copilot) exec "${ENV_SCRUB[@]}" "$bin" ${sess:+--resume "$sess"} ${dirs[@]+"${dirs[@]}"} ;;
     *) exec "${ENV_SCRUB[@]}" "$bin" ;;
   esac
 }

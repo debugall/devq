@@ -111,6 +111,7 @@ _config_prompt() {
     case $a in
       --print) action=print ;;
       --reset) action=reset ;;
+      --vars) action=vars ;;
       -*) die "$(t err.bad_option "$a")" ;;
       *) name=$a ;;
     esac
@@ -140,8 +141,10 @@ _config_prompt() {
   [ -n "$shipped" ] || die "$(t err.prompt_unknown "$name" "$(cd "$DEVQ_ROOT/share/prompts/instructions" && ls -- *.fr.md | sed 's/\.fr\.md$//' | tr '\n' ' ')")"
   f=$(prompt_custom "$name")
   case $action in
+    vars) _prompt_vars_show "$name" ;;
     print)
       printf '%s# %s%s\n' "$C_DIM" "$(t msg.prompt_from "${f:-$shipped}")" "$C_OFF" >&2
+      printf '%s# %s%s\n' "$C_DIM" "$(t msg.prompt_vars_line "$(prompt_vars "$name" | sed -E 's/([a-z_-]+)/{{\1}}/g')")" "$C_OFF" >&2
       prompt_template "$name" ;;
     reset)
       if [ -z "$f" ]; then info "$(t msg.prompt_already_shipped "$name")"; return 0; fi
@@ -154,10 +157,18 @@ _config_prompt() {
         cp "$shipped" "$f"
         info "$(t msg.prompt_copied "${f#"$WS"/}")"
       fi
+      _prompt_vars_show "$name"
       editor_run "$f"
       _prompt_check "$name" "$f"
       ok "$(t msg.prompt_saved "${f#"$WS"/}")" ;;
   esac
+}
+
+# _prompt_vars_show NOM — les variables du prompt, avec ce qu'elles contiennent.
+_prompt_vars_show() {
+  local v
+  printf '%s%s%s\n' "$C_B" "$(t msg.prompt_vars "$1")" "$C_OFF"
+  for v in $(prompt_vars "$1"); do printf '  %s %s%s%s\n' "$(pad "{{$v}}" 14)" "$C_DIM" "$(t "pvar.$v")" "$C_OFF"; done
 }
 
 _prompt_status() {
@@ -180,6 +191,10 @@ _prompt_check() {
   local name=$1 f=$2 frame v marker
   if ! prompt_is_legacy "$f"; then
     grep -q '[^[:space:]]' "$f" || warn "$(t warn.prompt_empty)"
+    # Une variable que ce prompt ne reçoit pas resterait telle quelle dans le prompt (faute de frappe ?).
+    while IFS= read -r v; do
+      [[ " $(prompt_vars "$name") standing " == *" ${v//[\{\}]/} "* ]] || warn "$(t warn.prompt_unknown_var "$v" "$name")"
+    done < <(grep -oE '\{\{[a-z_-]+\}\}' "$f" | sort -u)
     return 0
   fi
   warn "$(t warn.prompt_legacy "${f#"$WS"/}")"

@@ -16,6 +16,7 @@ _wiz_options() {
   _o draft "$(t wiz.o_draft)" 0
   _o converge "$(t wiz.o_converge)" "${DEFAULT_CONVERGE:-0}"
   [ "$flavor" != code ] || _o tests "$(t wiz.o_tests)" 0
+  [ "${WIZ_NPROJ:-1}" -lt 2 ] || _o shared "$(t wiz.o_shared)" 0
   sel=$(ui_checklist "$(t wiz.options)" "${items[@]}") || return 1
   sel=" $(printf '%s' "$sel" | tr '\n' ' ') "
   for idx in "${!keys[@]}"; do
@@ -28,6 +29,7 @@ _wiz_options() {
       draft) [ "$on" = 0 ] || WIZ_ARGS+=(--draft-mr) ;;
       converge) [ "$on" = 1 ] && WIZ_ARGS+=(--converge) || WIZ_ARGS+=(--no-converge) ;;
       tests) [ "$on" = 0 ] || WIZ_ARGS+=(--tests) ;;
+      shared) [ "$on" = 0 ] || WIZ_ARGS+=(--shared-agent) ;;
     esac
   done
   if [ "$flavor" = code ]; then
@@ -99,6 +101,7 @@ cmd_code_wizard() {
   done
 
   _wiz_head "$(t wiz.code_title)" "4/5 · $(t wiz.step_options)"
+  WIZ_NPROJ=$(wc -w <<<"$sel" | tr -d ' ')
   _wiz_options code || return 1
   _wiz_finish code "$prompt" "${WIZ_ARGS[@]}"
 }
@@ -121,10 +124,11 @@ cmd_local_wizard() {
     [ -d "$path" ] || { warn "$(t err.no_dir "$path")"; continue; }
     b=''
     if git -C "$path" rev-parse --git-dir >/dev/null 2>&1; then b=$(ui_input "$(t wiz.branch_optional)") || return 1; fi
-    WIZ_ARGS+=(-d "$path${b:+:$b}"); any=1; ok "$path${b:+ @ $b}"
+    WIZ_ARGS+=(-d "$path${b:+:$b}"); any=$((any + 1)); ok "$path${b:+ @ $b}"
   done
-  [ "$any" = 1 ] || die "$(t err.need_dir)"
+  [ "$any" -gt 0 ] || die "$(t err.need_dir)"
   _wiz_head "$(t wiz.local_title)" "4/5 · $(t wiz.step_options)"
+  WIZ_NPROJ=$any
   _wiz_options local || return 1
   ui_confirm "$(t wiz.restore_branch)" n && WIZ_ARGS+=(--restore-branch)
   _wiz_finish local "$prompt" "${WIZ_ARGS[@]}"
@@ -205,5 +209,6 @@ _day_model_args() {
       (if $o.draft_mr then "--draft-mr" else empty end),
       (if $o.converge then "--converge" else "--no-converge" end),
       (if $o.tests then "--tests" else empty end),
+      (if $o.shared_agent then "--shared-agent" else empty end),
       ($o.chain // [] | .[] | ("--verify", .))' "$(sdir "$1")/session.json"
 }

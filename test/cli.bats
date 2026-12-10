@@ -734,6 +734,23 @@ PTY=$BATS_TEST_DIRNAME/helpers/pty-drive
 
 # ── Personnaliser les prompts ───────────────────────────────────────────────
 
+@test "config prompt : chaque prompt liste ses variables ; une variable inconnue des consignes est signalée" {
+  run "$DEVQ" config prompt review --vars
+  [ "$status" -eq 0 ]
+  [[ $output == *"{{diff}}"*"diff de la branche"* ]]; [[ $output != *"{{answers}}"* ]]
+  run "$DEVQ" config prompt answer --vars
+  [[ $output == *"{{answers}}"*"tes réponses"* ]]
+  run "$DEVQ" config prompt code --print
+  [[ $output == *"variables : {{task}} {{project}} {{branch}}"* ]]
+  printf '#!/bin/sh\nprintf "Branche {{branch}}, ticket {{tiket}}.\\n" >> "$1"\n' > ed.sh; chmod +x ed.sh
+  run env EDITOR="$PWD/ed.sh" "$DEVQ" config prompt code
+  [ "$status" -eq 0 ]
+  [[ $output == *"Variables de code"* ]]
+  [[ $output == *"{{tiket}} n’est pas une variable de code"* ]]; [[ $output != *"{{branch}} n’est pas"* ]]
+  "$DEVQ" new code -r app -p "V" --wait >/dev/null
+  grep -q "Branche ai/s-0001, ticket {{tiket}}" .devq/sessions/S-0001/passes/001-code-app/prompt.md
+}
+
 @test "config prompt : liste, personnaliser (copie + éditeur + contrôles), --print, --reset, standing ; utilisé par la passe" {
   run "$DEVQ" config prompt
   [[ $output == *"review"*"livré avec devq"* ]]; [[ $output == *"standing"*"aucune"* ]]

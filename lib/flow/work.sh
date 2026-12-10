@@ -10,6 +10,9 @@
 STEP_ERR=
 FLAVOR=
 TASK=
+SHARED_LEAD=
+SHARED_FOLLOW_RC=1
+SHARED_DIRS=()
 
 flow_code() { flow_work "$1"; }
 flow_local() { flow_work "$1"; }
@@ -25,6 +28,11 @@ flow_work() {
   TASK=$(_task_text "$sid")
   QUESTIONS_ON=0; [ "$(opt "$sid" .questions)" != true ] || QUESTIONS_ON=1
   _flow_agent_env "$sid"
+  SHARED_LEAD=$(shared_lead "$sid"); SHARED_FOLLOW_RC=1
+  # Agent partagé : le projet qui mène passe en premier, les autres suivent ce qu'il a fait.
+  if [ -n "$SHARED_LEAD" ]; then
+    case $action in run|continue|approve|regenerate|answer|follow) mapfile -t projs < <(projects_of "$sid") ;; esac
+  fi
   state_set "$sid" '.status = "running" | .started = $now | .ended = null | .error = null | .attention = false | .job = $jid' \
     --arg now "$(now_iso)" --arg jid "$RUN_JID"
   events_add "$sid" start "$(t ev.start_action "$(t "action.$action")" "$(t "flavor.$FLAVOR")" "$AGENT")"
@@ -76,7 +84,7 @@ work_apply_action() {
         ((.steps[] | select(.id == "code") | .status) // "") as $code
         | .steps |= map(if .id == "plan" and .status == "done" and $code == "error" then .
                         else .status = "todo" | .start = null | .end = null | del(.note) end)
-        | .error = null | .attention_kind = null | .converge = null | .questions = null' ;;
+        | .error = null | .attention_kind = null | .converge = null | .questions = null | .failed_follow = null' ;;
     continue)
       proj_set "$sid" "$p" '
         .steps |= map(if (.status | IN("error","stopped","queued"))
@@ -117,6 +125,13 @@ project_advance() {
   local sid=$1 p=$2 action=$3 text=$4 id st rc
   case $action in
     follow) work_follow "$sid" "$p" "$text" || return 0 ;;
+    continue)
+      # Un suivi en échec est rejoué tel quel, avant le reste.
+      text=$(pj "$sid" "$p" '.failed_follow // empty')
+      if [ -n "$text" ]; then
+        events_add "$sid" followup "$(t ev.follow_replay "$p")"
+        work_follow "$sid" "$p" "$text" || return 0
+      fi ;;
     update_base) work_update_base "$sid" "$p"; return 0 ;;
     review)
       # Une review qui échoue laisse le projet en erreur (la session ne doit pas finir « terminée »).
@@ -127,6 +142,13 @@ project_advance() {
     case $st in done|skipped) continue ;; attention) return 0 ;; esac
     # Vérification, tests et validation sont des phases de session (session_phase).
     case $id in verify|tests|validated) return 0 ;; esac
+    # Agent partagé : plan et codage des autres projets sont ceux du projet qui mène.
+    if [ -n "$SHARED_LEAD" ] && [ "$p" != "$SHARED_LEAD" ] && [[ $id == plan || $id == code ]]; then
+      case $(pstep_status "$sid" "$SHARED_LEAD" "$id") in
+        done|skipped) pstep "$sid" "$p" "$id" "done" "$(t note.shared "$SHARED_LEAD")"; proj_set "$sid" "$p" '.answers = null'; continue ;;
+        *) return 0 ;;
+      esac
+    fi
     pstep "$sid" "$p" "$id" running ''
     proj_set "$sid" "$p" '.status = "running"'
     RUN_STEP=; RUN_PSTEP="$p:$id"
@@ -219,7 +241,15 @@ _context_dirs() {
 
 # Blocs du prompt communs : autres projets de la session, dépôts liés.
 _prompt_others() {
-  local sid=$1 p=$2 others
+  local sid=$1 p=$2 others q
+  if [ "${SHARED_PASS:-0}" = 1 ]; then
+    printf '%s\n' "$(t prompt.shared)"
+    for q in $(projects_of "$sid"); do
+      [ "$q" != "$p" ] || continue
+      printf -- '- %s : %s (%s %s)\n' "$q" "$(pj "$sid" "$q" '.workdir // "?"')" "$(t prompt.branch)" "$(pj "$sid" "$q" '.branch // "—"')"
+    done
+    return 0
+  fi
   others=$(projects_of "$sid" | grep -vxF -- "$p" | sed 's/^/- /' || true)
   [ -z "$others" ] || printf '%s\n%s\n' "$(t prompt.others)" "$others"
 }
@@ -231,12 +261,15 @@ _prompt_context() {
 
 # _work_pass SESSION PROJET TYPE GABARIT MODE [clé valeur…] — passe standard dans le dossier du projet.
 _work_pass() {
-  local sid=$1 p=$2 kind=$3 tpl=$4 mode=$5 rc=0
+  local sid=$1 p=$2 kind=$3 tpl=$4 mode=$5 rc=0 SHARED_PASS=0
   shift 5
+  # Passe de l'agent partagé : les dossiers des autres projets lui sont ouverts.
+  [ -z "$SHARED_LEAD" ] || [ "$p" != "$SHARED_LEAD" ] || [[ ! $kind =~ ^(plan|code|answer|follow)$ ]] || SHARED_PASS=1
   PASS_PROMPT=$(prompt_build "$tpl" task "$TASK" project "$p" branch "${BRANCH:-—}" base "${BASE_REF:-—}" \
     others "$(_prompt_others "$sid" "$p")" context "$(_prompt_context "$sid")" "$@")
   _context_dirs "$sid"
-  pass_agent "$sid" "$p" "$kind" "$mode" "$WORKDIR" 1 ${CONTEXT_DIRS[@]+"${CONTEXT_DIRS[@]}"} || rc=$?
+  [ "$SHARED_PASS" = 1 ] || SHARED_DIRS=()
+  pass_agent "$sid" "$p" "$kind" "$mode" "$WORKDIR" 1 ${SHARED_DIRS[@]+"${SHARED_DIRS[@]}"} ${CONTEXT_DIRS[@]+"${CONTEXT_DIRS[@]}"} || rc=$?
   rm -f "$PASS_PROMPT"
   case $rc in
     0) ;;
@@ -264,6 +297,7 @@ _save_feedback() {
 step_plan() {
   local sid=$1 p=$2 rc=0 fb n dir
   work_prepare "$sid" "$p" || return 1
+  shared_prepare "$sid" "$p" || return 1
   fb=$(pj "$sid" "$p" '.plan_feedback // ""')
   [ -z "$fb" ] || fb="$(t prompt.feedback)"$'\n'"$fb"
   _work_pass "$sid" "$p" plan plan plan feedback "$fb" || rc=$?
@@ -279,8 +313,9 @@ step_plan() {
 }
 
 step_code() {
-  local sid=$1 p=$2 rc=0 pre answers tpl ahead
+  local sid=$1 p=$2 rc=0 pre answers tpl ahead q
   work_prepare "$sid" "$p" || return 1
+  shared_prepare "$sid" "$p" || return 1
   pre=$(pj "$sid" "$p" '.pre_head // empty')
   if [ -z "$pre" ]; then pre=$(git_head "$WORKDIR" || true); proj_set "$sid" "$p" '.pre_head = $h' --arg h "$pre"; fi
   answers=$(pj "$sid" "$p" '.answers // ""')
@@ -298,6 +333,10 @@ step_code() {
   [ "$rc" = 0 ] || return "$rc"
   proj_set "$sid" "$p" '.answers = null'
   _save_feedback "$sid" "$p"
+  if [ -n "$SHARED_LEAD" ] && [ "$p" = "$SHARED_LEAD" ]; then
+    for q in $(projects_of "$sid"); do _proj_changed "$sid" "$q" && return 0; done
+    STEP_ERR=$(t err.no_change "$(printf '%s' "$PASS_TEXT" | tr '\n' ' ' | head -c 240)"); return 1
+  fi
   if git_dirty "$WORKDIR" || { [ -n "$pre" ] && [ "$(git_head "$WORKDIR")" != "$pre" ]; }; then return 0; fi
   if [ -n "$BASE_REF" ]; then
     ahead=$(git_ahead "$WORKDIR" "$BASE_REF")
@@ -325,6 +364,9 @@ step_commit() {
   git_commit_all "$WORKDIR" "$(commit_message "$sid")" "$pre" 2>>"$(sdir "$sid")/git.log" || rc=$?
   if [ "$rc" = 3 ]; then
     if [ -n "$BASE_REF" ] && [ "$(git_ahead "$WORKDIR" "$BASE_REF")" -gt 0 ]; then STEP_NOTE=$(t note.nothing_new)
+    elif [ -n "$SHARED_LEAD" ]; then
+      # Agent partagé : un dépôt qu'il n'a pas touché n'a ni commit, ni push, ni MR.
+      proj_set "$sid" "$p" '.unchanged = true'; STEP_NOTE=$(t note.unchanged); return 2
     else STEP_ERR=$(t err.nothing_to_commit); return 1; fi
   elif [ "$rc" != 0 ]; then
     STEP_ERR=$(t err.commit_failed "$(tail -n1 "$(sdir "$sid")/git.log")"); return 1
@@ -332,7 +374,7 @@ step_commit() {
   sha=$(git_head "$WORKDIR")
   stats='{}'
   [ -z "$BASE_REF" ] || stats=$(git_stats "$WORKDIR" "$BASE_REF")
-  proj_set "$sid" "$p" '.commit = $c | .pre_head = null | .stats = $s' --arg c "$sha" --argjson s "$stats"
+  proj_set "$sid" "$p" '.commit = $c | .pre_head = null | .stats = $s | .unchanged = null' --arg c "$sha" --argjson s "$stats"
   events_add "$sid" commit "$(t ev.commit "${sha:0:7}" "$(commit_message "$sid" | head -n1)")"
   STEP_NOTE="${sha:0:7} · +$(jq .add <<<"$stats" 2>/dev/null || echo 0) −$(jq .del <<<"$stats" 2>/dev/null || echo 0)"
   local nt
@@ -345,6 +387,7 @@ step_push() {
   local sid=$1 p=$2 force
   work_prepare "$sid" "$p" || return 1
   [ -n "$BRANCH" ] || { STEP_NOTE=$(t note.no_branch); return 2; }
+  [ "$(pj "$sid" "$p" '.unchanged // false')" != true ] || { STEP_NOTE=$(t note.unchanged); return 2; }
   force=$(pj "$sid" "$p" 'if .force_push then "1" else "" end')
   if ! git_push "$WORKDIR" "$BRANCH" "$force" 2>>"$(sdir "$sid")/git.log"; then
     STEP_ERR=$(t err.push "$(tail -n2 "$(sdir "$sid")/git.log" | tr '\n' ' ' | head -c 200)"); return 1
@@ -372,6 +415,7 @@ forge_for_project() {
 step_mr() {
   local sid=$1 p=$2 rc=0 title desc draft mr base key
   work_prepare "$sid" "$p" || return 1
+  [ "$(pj "$sid" "$p" '.unchanged // false')" != true ] || { STEP_NOTE=$(t note.unchanged); return 2; }
   forge_for_project "$sid" "$p" || return $?
   forge_ready 2>"$PASS_ERR_FILE" || { STEP_ERR=$(cat "$PASS_ERR_FILE"); return 1; }
   title=$(opt "$sid" .mr_title); [ -n "$title" ] || title=$(commit_message "$sid" | head -n1)
@@ -414,27 +458,81 @@ jira_notify_mr() {
 # --- Actions ponctuelles ---------------------------------------------------------------------------
 
 # Suivi : même session d'agent ; s'il change le code, commit → push → MR repartent, et la chaîne rejoue la branche.
+# En échec, le texte est gardé (.failed_follow) : `continue` le rejoue. Agent partagé : une seule passe, par
+# le projet qui mène, et chaque projet qu'elle a changé repart.
 work_follow() {
-  local sid=$1 p=$2 text=$3 pre rc=0
-  work_prepare "$sid" "$p" || { proj_set "$sid" "$p" '.error = $e' --arg e "$STEP_ERR"; return 1; }
-  pre=$(git_head "$WORKDIR" || true)
+  local sid=$1 p=$2 text=$3 rc=0 q wd pre changed=0
+  if [ -n "$SHARED_LEAD" ] && [ "$p" != "$SHARED_LEAD" ]; then return "$SHARED_FOLLOW_RC"; fi
+  work_prepare "$sid" "$p" && shared_prepare "$sid" "$p" || { _follow_failed "$sid" "$p" "$text"; return 1; }
+  for q in $( if [ -n "$SHARED_LEAD" ]; then projects_of "$sid"; else printf '%s' "$p"; fi ); do
+    proj_set "$sid" "$q" '.follow_pre = $h' --arg h "$(git_head "$(pj "$sid" "$q" '.workdir // empty')" 2>/dev/null || true)"
+  done
   _work_pass "$sid" "$p" follow follow write text "$text" || rc=$?
   if [ "$rc" = 10 ]; then
-    proj_set "$sid" "$p" '.steps |= map(if .id == "code" then .status = "attention" else . end)'
+    proj_set "$sid" "$p" '.failed_follow = null | .steps |= map(if .id == "code" then .status = "attention" else . end)'
     return 1
   elif [ "$rc" != 0 ]; then
-    events_add "$sid" error "$STEP_ERR"; proj_set "$sid" "$p" '.error = $e' --arg e "$STEP_ERR"
+    _follow_failed "$sid" "$p" "$text"
     return 1
   fi
+  proj_set "$sid" "$p" '.failed_follow = null'
   _save_feedback "$sid" "$p"
-  if git_dirty "$WORKDIR" || [ "$(git_head "$WORKDIR")" != "$pre" ]; then
-    proj_set "$sid" "$p" '.pre_head = $h
-      | .steps |= map(if .id | IN("commit","push","mr","verify","tests","validated") then .status = "todo" else . end)' --arg h "$pre"
+  for q in $( if [ -n "$SHARED_LEAD" ]; then projects_of "$sid"; else printf '%s' "$p"; fi ); do
+    wd=$(pj "$sid" "$q" '.workdir // empty'); pre=$(pj "$sid" "$q" '.follow_pre // ""')
+    [ -n "$wd" ] || continue
+    if git_dirty "$wd" || [ "$(git_head "$wd")" != "$pre" ]; then
+      changed=1
+      proj_set "$sid" "$q" '.pre_head = $h | .unchanged = null
+        | .steps |= map(if .id | IN("commit","push","mr","verify","tests","validated") then .status = "todo" else . end)' --arg h "$pre"
+    fi
+  done
+  if [ "$changed" = 1 ]; then
     state_set "$sid" '.chain |= (if . then with_entries(.value.branch = {status: "todo", tries: 0} | .value.blocked = null) else . end)'
   else
     events_add "$sid" info "$(t ev.follow_nochange)"
   fi
+  SHARED_FOLLOW_RC=0
   return 0
+}
+
+_follow_failed() {
+  events_add "$1" error "$STEP_ERR"
+  proj_set "$1" "$2" '.error = $e | .failed_follow = $t' --arg e "$STEP_ERR" --arg t "$3"
+}
+
+# --- Agent partagé ---------------------------------------------------------------------------------
+
+# shared_lead SESSION — le projet qui mène quand la session confie tous ses projets à un seul agent
+# (option shared_agent, au moins deux projets) ; rien sinon.
+shared_lead() {
+  [ "$(opt "$1" .shared_agent)" = true ] || return 0
+  [ "$(projects_of "$1" | wc -l | tr -d ' ')" -ge 2 ] || return 0
+  projects_of "$1" | head -n1
+}
+
+# shared_prepare SESSION PROJET — pour le projet qui mène : prépare les dossiers des autres projets
+# (SHARED_DIRS), note leur point de départ, puis remet WORKDIR, BRANCH, BASE_REF sur le projet qui mène.
+shared_prepare() {
+  local sid=$1 p=$2 q
+  SHARED_DIRS=()
+  [ -n "$SHARED_LEAD" ] && [ "$p" = "$SHARED_LEAD" ] || return 0
+  for q in $(projects_of "$sid"); do
+    [ "$q" != "$p" ] || continue
+    work_prepare "$sid" "$q" || { STEP_ERR="$q : $STEP_ERR"; work_prepare "$sid" "$p"; return 1; }
+    [ -n "$(pj "$sid" "$q" '.pre_head // empty')" ] || proj_set "$sid" "$q" '.pre_head = $h' --arg h "$(git_head "$WORKDIR" || true)"
+    SHARED_DIRS+=("$WORKDIR")
+  done
+  work_prepare "$sid" "$p"
+}
+
+# _proj_changed SESSION PROJET — l'agent a changé le dossier du projet (ou sa branche a déjà de l'avance).
+_proj_changed() {
+  local wd pre base
+  wd=$(pj "$1" "$2" '.workdir // empty'); pre=$(pj "$1" "$2" '.pre_head // empty'); base=$(pj "$1" "$2" '.base_ref // empty')
+  [ -n "$wd" ] || return 1
+  git_dirty "$wd" && return 0
+  [ -n "$pre" ] && [ "$(git_head "$wd")" != "$pre" ] && return 0
+  [ -n "$base" ] && [ "$(git_ahead "$wd" "$base")" -gt 0 ]
 }
 
 # Mettre à jour avec la base : rebase, conflits résolus par l'IA (5 passes au plus), sans push.

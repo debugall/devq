@@ -18,11 +18,14 @@ Fonctionne avec **Claude Code**, **Copilot CLI**, **Codex** et **Gemini** · int
 ## Ce que fait devq
 
 - **Coder sur tes dépôts** : branche, commit, push et MR/PR (GitLab, GitHub), ou directement dans un dossier local.
+  Sur plusieurs dépôts, `--shared-agent` confie tout à **un seul agent** qui les voit tous (changements
+  cohérents d'un dépôt à l'autre) ; chaque dépôt modifié a son commit, son push et sa MR.
 - **Explorer en lecture seule** et poser des questions sur le code, ou une question libre sans dépôt.
 - **Viser la qualité** : review notée en boucle jusqu'à l'objectif (`--converge`), vérificateurs
-  (tests, lint) avant et après, diagnostic en cas d'échec, tests écrits par l'agent.
+  (tests, lint) avant et après, diagnostic en cas d'échec, tests écrits par l'agent. Une chaîne
+  s'ajoute aussi après coup : `devq verify <id> --verify NOM`.
 - **Garder la main** : plan à approuver d'abord, questions de l'agent auxquelles tu réponds, consignes
-  de suite en cours de route.
+  de suite en cours de route. Un suivi en échec est gardé : `devq continue` le rejoue.
 - **Joindre des fichiers** (capture, PDF, log…) à une tâche, une question, une réponse ou un suivi :
   `--attach FICHIER`, ou `:a FICHIER` / glisser un fichier dans le terminal pendant la saisie.
 - **Partir d'un ticket Jira**, ou lancer toute ta journée en une commande (une session par ticket).
@@ -149,7 +152,7 @@ devq (`share/prompts/` : le repère `[devq:…]`, les données encadrées par un
 devq relit, comme « Note globale : X/10 » pour la review) plus des **consignes** que tu personnalises.
 `devq config prompt review` copie les consignes livrées dans `devq.d/prompts/` et les ouvre : écris-y ce
 que tu veux (rôle, critères, format du rapport, ton ; `{{task}}`, `{{branch}}`, `{{base}}`… sont
-disponibles), rien ne peut casser le cadre, et le cadre suit les mises à jour de devq. `--print` montre le
+disponibles, `--vars` les liste avec leur contenu, une variable inconnue est signalée), rien ne peut casser le cadre, et le cadre suit les mises à jour de devq. `--print` montre le
 prompt assemblé, `--reset` revient aux consignes livrées. La review par défaut est un rapport détaillé
 (findings par sévérité avec fichier:ligne et correction, points positifs, note calibrée, checklist de merge).
 Une personnalisation à l'ancien format (prompt complet commençant par `[devq:…]`) reste utilisée telle

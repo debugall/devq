@@ -84,6 +84,26 @@ teardown() { teardown_ws; }
   "$DEVQ" logs S-0003 | grep -q "QUESTIONS illisible"
 }
 
+@test "suivi en échec : gardé, signalé, et continue le rejoue" {
+  "$DEVQ" new code -r app -p "Premier jet" --wait >/dev/null
+  script "follow fail"
+  "$DEVQ" follow S-0001 -m "Ajoute un test" >/dev/null
+  wait_status S-0001 error 20
+  [ "$(pstate S-0001 app .failed_follow)" = "Ajoute un test" ]
+  run "$DEVQ" show S-0001
+  [[ $output == *"Suivi en échec (app) : devq continue S-0001 le rejoue"* ]]
+  script "follow edit t.txt ok"
+  run "$DEVQ" continue S-0001
+  [ "$status" -eq 0 ]
+  wait_status S-0001 done 20
+  [ "$(cut -f1 agent.log | tr '\n' ' ')" = "code follow follow " ]        # le suivi, pas la demande initiale
+  grep -q "Ajoute un test" .devq/sessions/S-0001/passes/003-follow-app/prompt.md
+  [ "$(pstate S-0001 app '.failed_follow // "none"')" = none ]
+  [ "$(git --git-dir=remotes/app.git rev-list --count main..ai/s-0001)" = 2 ]
+  "$DEVQ" logs S-0001 | grep -q "suivi en échec rejoué"
+}
+
+
 @test "suivi : même session d'agent, nouveau commit poussé, même MR" {
   "$DEVQ" new code -r app -p "Premier jet" --wait >/dev/null
   run "$DEVQ" follow S-0001 -m "Ajoute aussi un test"

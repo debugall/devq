@@ -8,7 +8,7 @@ cmd_new() {
   local flavor=${1:-} prompt='' label='' agent='' model='' mode='' save=0 wait=0 json=0 spec m jira='' at='' every='' keep='' only_commits=0
   local resume='' scenario='' commit_msg='' mr_title='' profile=''
   local -a projects=() ctx=() chain=() skills=() attach=()
-  local o_plan o_q o_push o_mr o_draft=0 o_conv o_target='' o_max='' o_post=0 o_tests=0 o_restore=0 o_dirty=0 o_njira o_ready=0
+  local o_plan o_q o_push o_mr o_draft=0 o_conv o_target='' o_max='' o_post=0 o_tests=0 o_restore=0 o_dirty=0 o_njira o_ready=0 o_shared=0
   o_plan=${DEFAULT_PLAN_FIRST:-0}; o_q=${DEFAULT_ALLOW_QUESTIONS:-1}; o_push=${DEFAULT_PUSH:-1}; o_mr=${DEFAULT_CREATE_MR:-1}
   o_conv=${DEFAULT_CONVERGE:-0}; o_njira=${JIRA_NOTIFY_ON_MR:-0}
   [ -n "$flavor" ] || die "$(t err.need_flavor)"
@@ -35,6 +35,7 @@ cmd_new() {
       --max-passes) o_max=${2?}; shift ;;
       --post-review) o_post=1 ;;
       --ready-on-converge) o_ready=1 ;;
+      --shared-agent) o_shared=1 ;; --no-shared-agent) o_shared=0 ;;
       --verify) chain+=("${2?}"); shift ;;
       --tests) o_tests=1 ;;
       --scenario) if [ -f "${2?}" ]; then scenario=$(cat "$2"); else scenario=$2; fi; shift ;;
@@ -158,12 +159,13 @@ cmd_new() {
     --argjson mr "$(_flag01 "$o_mr")" --argjson draft "$(_flag01 "$o_draft")" --argjson conv "$(_flag01 "$o_conv")" \
     --arg target "$o_target" --arg max "$o_max" --argjson post "$(_flag01 "$o_post")" --argjson tests "$(_flag01 "$o_tests")" \
     --argjson restore "$(_flag01 "$o_restore")" --argjson dirty "$(_flag01 "$o_dirty")" --argjson nj "$(_flag01 "$o_njira")" \
-    --argjson ready "$(_flag01 "$o_ready")" --arg cm "$commit_msg" --arg mt "$mr_title" \
+    --argjson ready "$(_flag01 "$o_ready")" --argjson shared "$(_flag01 "$o_shared")" --arg cm "$commit_msg" --arg mt "$mr_title" \
     --argjson chain "$(printf '%s\n' ${chain[@]+"${chain[@]}"} | jq -R 'select(. != "")' | jq -sc .)" \
     '{plan_first: $plan, questions: $q, push: $push, mr: $mr, draft_mr: $draft, converge: $conv,
       target: (if $target == "" then null else ($target | tonumber) end), max_passes: (if $max == "" then null else ($max | tonumber) end),
       post_review: $post, ready_on_converge: $ready, chain: $chain, tests: $tests, restore_branch: $restore, dirty_ok: $dirty,
       notify_jira: $nj, commit_message: $cm, mr_title: $mt}
+     + (if $shared then {shared_agent: true} else {} end)
      | with_entries(select(.value != null and .value != ""))')
   if [ -n "$at" ] && [ -z "$every" ]; then
     local e; e=$(when_parse "$at") || die "$(t err.bad_when "$at")"

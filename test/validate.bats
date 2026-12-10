@@ -88,6 +88,28 @@ verifier() { "$DEVQ" verifier add "$1" --command "$2" ${3:+--covers "$3"} >/dev/
   [[ $output == *"Validation"* ]]; [[ $output == *"unit"*"✔"*"✔"* ]]
 }
 
+@test "chaîne ajoutée après coup : verify --verify sur une session déjà finie, même sans push" {
+  verifier unit 'test -f README.md' app
+  "$DEVQ" new code -r app -p "Sans chaîne" --no-push --no-mr --wait >/dev/null
+  [ "$(pstate S-0001 app '[.steps[].id] | join(",")')" = "code,commit" ]
+  run "$DEVQ" verify S-0001
+  [ "$status" -ne 0 ]; [[ $output == *"devq verify S-0001 --verify NOM"* ]]
+  run "$DEVQ" verify S-0001 --verify nope
+  [ "$status" -ne 0 ]; [ "$(pstate S-0001 app '.steps | length')" = 2 ]
+  run "$DEVQ" verify S-0001 --verify unit
+  [ "$status" -eq 0 ]
+  wait_status S-0001 validated 20
+  [ "$(pstate S-0001 app '[.steps[].id] | join(",")')" = "code,commit,push,verify,validated" ]
+  jq -e '.options.chain == ["unit"] and .options.push' .devq/sessions/S-0001/session.json
+  git --git-dir=remotes/app.git rev-parse --verify -q ai/s-0001
+  [ "$(state S-0001 '.chain.unit.branch.status')" = green ]
+  "$DEVQ" logs S-0001 | grep -q "chaîne de validation ajoutée : unit"
+  # Le même vérificateur redonné n'est pas doublé.
+  "$DEVQ" verify S-0001 --verify unit >/dev/null
+  wait_status S-0001 validated 20
+  jq -e '.options.chain == ["unit"]' .devq/sessions/S-0001/session.json
+}
+
 @test "chaîne : rouge ×2 sur la branche → diagnostic « branche », correctif poussé, branche rejouée verte" {
   verifier e2e 'test ! -f bug.txt || test -f fix.txt'
   script "code edit bug.txt bogue"

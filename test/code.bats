@@ -80,6 +80,56 @@ teardown() { teardown_ws; }
   grep -q -- "- lib" .devq/sessions/S-0001/passes/001-code-app/prompt.md
 }
 
+@test "code : agent partagé — une passe pour tous les dépôts, une MR par dépôt modifié, suivi partagé" {
+  mk_remote lib; mk_remote doc
+  script "code editin 0,1 x.txt partagé"
+  run "$DEVQ" new code -r app -r lib -r doc -p "Trois dépôts" --shared-agent --wait
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^code' agent.log)" = 1 ]                                   # un seul agent
+  jq -e '.options.shared_agent' .devq/sessions/S-0001/session.json
+  # Il voit les dossiers des autres dépôts, nommés dans son prompt.
+  p=.devq/sessions/S-0001/passes/001-code-app/prompt.md
+  grep -q "TOUS les dépôts" "$p"; grep -q -- "- lib : .*(branche ai/s-0001)" "$p"; grep -q -- "- doc : " "$p"
+  [[ $(pstate S-0001 lib '.steps[] | select(.id == "code") | .note') == *"agent partagé (app)"* ]]
+  # app et lib modifiés : commit, push, MR chacun ; doc inchangé : ni commit, ni push, ni MR.
+  git --git-dir=remotes/app.git show ai/s-0001:x.txt | grep -q partagé
+  git --git-dir=remotes/lib.git show ai/s-0001:x.txt | grep -q partagé
+  [ -f forge/mr/grp_app/1.json ]; [ -f forge/mr/grp_lib/1.json ]; [ ! -d forge/mr/grp_doc ]
+  [ "$(pstate S-0001 doc '[.steps[].status] | join(",")')" = "done,skipped,skipped,skipped" ]
+  [ "$(pstate S-0001 doc .status)" = done ]
+  # Un suivi passe par le même agent, quel que soit le projet visé ; ici il ne touche que doc.
+  script "follow editin 2 y.txt suite"
+  "$DEVQ" follow S-0001 lib -m "Documente-le" >/dev/null
+  for _ in $(seq 100); do [ "$(grep -c '^follow' agent.log)" = 1 ] && [ "$(state S-0001 .status)" = done ] && break; sleep 0.1; done
+  [ "$(state S-0001 .status)" = done ]
+  [ "$(grep -c '^follow' agent.log)" = 1 ]
+  [ "$(grep '^follow' agent.log | cut -f2)" != new ]                     # la conversation de l'agent partagé
+  [ -f .devq/sessions/S-0001/passes/002-follow-app/prompt.md ]
+  git --git-dir=remotes/doc.git show ai/s-0001:y.txt | grep -q suite
+  [ -f forge/mr/grp_doc/1.json ]
+  [ "$(git --git-dir=remotes/app.git rev-list --count main..ai/s-0001)" = 1 ]   # app pas retouché
+  # Un seul projet : l'option n'a pas d'effet ; --no-shared-agent la retire.
+  "$DEVQ" new code -r app -r lib -p "Sans" --shared-agent --no-shared-agent --save >/dev/null
+  ! jq -e '.options.shared_agent' .devq/sessions/S-0002/session.json
+}
+
+@test "code : agent partagé — plan et questions passent par le projet qui mène" {
+  mk_remote lib
+  script "plan noedit" "approve ask" "answer editin 1 z.txt réponse"
+  run "$DEVQ" new code -r app -r lib -p "Plan partagé" --shared-agent --plan-first --wait
+  [ "$status" -eq 3 ]
+  [ "$(pstate S-0001 app .status)" = plan_ready ]
+  [ "$(pstate S-0001 lib '.steps[0].status')" = todo ]                    # attend le projet qui mène
+  "$DEVQ" plan S-0001 --approve >/dev/null
+  wait_status S-0001 asked 20
+  "$DEVQ" answer S-0001 -m "payment, 2 jours" >/dev/null
+  wait_status S-0001 done 20
+  [ "$(cut -f1 agent.log | tr '\n' ' ')" = "plan approve answer " ]
+  [ -f forge/mr/grp_lib/1.json ]; [ ! -d forge/mr/grp_app ]
+  [ "$(pstate S-0001 app .unchanged)" = true ]
+}
+
+
 @test "code : --no-push --no-mr → commit local seulement" {
   run "$DEVQ" new code -r app -p "Local seulement" --no-push --no-mr --wait
   [ "$status" -eq 0 ]
